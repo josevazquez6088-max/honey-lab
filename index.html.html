@@ -1,0 +1,2503 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Simulador HPLC-RID (Columna NH₂) · Azúcares en Miel y Jarabe de Agave</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* =========================================================================
+       PALETA: Honey, Rose & Botanical Pastel Laboratory
+       Base cálida marfil/crema con acentos en miel, rosa empolvado y verde salvia
+       ========================================================================= */
+    :root {
+      color-scheme: light;
+
+      /* Fondos y superficies */
+      --bg-page: #FBF6F3;
+      --bg-card: #FFFDFA;
+      --bg-soft: #F7EFEA;
+      --bg-blush: #FDF2F4;
+      --bg-beige: #F2E7DF;
+
+      /* Acentos Rosa Pastel / Empolvado */
+      --rose-light: #F9E6EA;
+      --rose-pastel: #F3D5DC;
+      --rose-dusty: #DCA8B4;
+      --rose-mid: #C47A8C;
+      --rose-deep: #944457;
+
+      /* Acentos Miel y Ámbar */
+      --honey-soft: #FAF0DC;
+      --honey: #D8A24A;
+      --amber: #B77A32;
+      --amber-dark: #8C581E;
+
+      /* Indicadores positivos (Verde salvia) */
+      --sage-pastel: #DCE9DA;
+      --sage-border: #B4CCB0;
+      --sage-dark: #3F5E43;
+
+      /* Advertencias y alertas */
+      --warn-bg: #FBF1D9;
+      --warn-border: #E5C57B;
+      --warn-text: #7A5410;
+      --err-bg: #FCE6E9;
+      --err-border: #E2A5B0;
+      --err-text: #8F2D3E;
+
+      /* Tipografía y bordes */
+      --text-main: #443730;
+      --text-secondary: #6B5A52;
+      --text-muted: #827068;
+      --border-subtle: #EADCD5;
+      --border-strong: #D5C0B7;
+
+      /* Colores por analito y series */
+      --col-fru: #C9822B;   /* Ámbar miel - Fructosa */
+      --col-glu: #3E7B5B;   /* Verde salvia - Glucosa */
+      --col-suc: #8D5C94;   /* Ciruela suave - Sacarosa */
+      --col-mal: #C24E6B;   /* Rosa frambuesa - Maltosa */
+      --col-story: #944457; /* Traza principal rosa vino */
+      --col-ref: #6D8299;   /* Traza referencia azul pizarra suave */
+
+      /* Tipografía */
+      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+      /* Bordes redondeados y sombras */
+      --radius-sm: 10px;
+      --radius-md: 14px;
+      --radius-lg: 20px;
+      --radius-pill: 999px;
+      --shadow-sm: 0 2px 10px rgba(96, 62, 68, 0.05);
+      --shadow-md: 0 8px 24px rgba(96, 62, 68, 0.08);
+      --shadow-lg: 0 16px 40px rgba(96, 62, 68, 0.16);
+      --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      overflow-x: clip;
+      background-color: var(--bg-page);
+      background-image:
+        radial-gradient(circle at 8% 6%, rgba(220, 168, 180, 0.18), transparent 36%),
+        radial-gradient(circle at 92% 10%, rgba(216, 162, 74, 0.12), transparent 34%),
+        radial-gradient(circle at 50% 96%, rgba(220, 233, 218, 0.18), transparent 42%);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select { font-family: inherit; font-size: inherit; }
+    a { color: var(--rose-deep); text-decoration: underline; text-underline-offset: 2px; }
+    a:hover { color: var(--amber-dark); }
+    :focus-visible { outline: 2px solid var(--rose-mid); outline-offset: 2px; }
+
+    .page-grid {
+      display: grid;
+      gap: 20px;
+      padding: 22px;
+      max-width: 1520px;
+      margin: 0 auto;
+    }
+    .page-grid * { min-width: 0; }
+
+    /* =========================================================================
+       WORKSPACE: CONTROLES 1-2 (IZQ) | CROMATOGRAMA (CENTRO) | CONTROLES 3-4 (DER)
+       ========================================================================= */
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: minmax(268px, 312px) minmax(0, 1fr) minmax(268px, 306px);
+      gap: 16px;
+      align-items: start;
+    }
+
+    .controls-stack {
+      display: grid;
+      gap: 12px;
+      background: linear-gradient(180deg, #FDF4F6 0%, #F7EFEA 100%);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 13px;
+    }
+    .controls-rail-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 2px 6px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .card-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 13px 14px;
+      display: grid;
+      gap: 10px;
+      box-shadow: var(--shadow-sm);
+    }
+    .center-chrom-col {
+      position: sticky;
+      top: 14px;
+      display: grid;
+      gap: 14px;
+    }
+    .analysis-stack {
+      display: grid;
+      gap: 18px;
+    }
+
+    /* =========================================================================
+       ENCABEZADO / MASTHEAD
+       ========================================================================= */
+    .masthead {
+      background: linear-gradient(135deg, #FFFDFA 0%, #FDF2F4 55%, #FAF0DC 100%);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 20px 24px;
+      box-shadow: var(--shadow-sm);
+      display: grid;
+      gap: 10px;
+      position: relative;
+      overflow: hidden;
+    }
+    .masthead::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 5px;
+      background: linear-gradient(90deg, var(--rose-mid), var(--rose-dusty), var(--honey), var(--sage-border));
+    }
+    .masthead-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 14px;
+    }
+    .label {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--text-muted);
+      display: block;
+      font-weight: 500;
+    }
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+    .headline {
+      font-size: clamp(1.38rem, 1.15rem + 0.85vw, 1.9rem);
+      font-weight: 700;
+      line-height: 1.2;
+      margin: 4px 0 0;
+      color: var(--text-main);
+      letter-spacing: -0.02em;
+    }
+    .headline span { color: var(--rose-deep); }
+    .lede {
+      margin: 0;
+      max-width: 84ch;
+      color: var(--text-secondary);
+      font-size: 0.91rem;
+    }
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .status-toast {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--sage-dark);
+      min-height: 1.1em;
+      margin: 0;
+    }
+
+    /* =========================================================================
+       BOTONES REDONDEADOS (PILLS)
+       ========================================================================= */
+    .btn {
+      height: 38px;
+      padding: 0 15px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-subtle);
+      font-size: 0.83rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: all 160ms var(--ease);
+      white-space: nowrap;
+      background: var(--bg-card);
+      color: var(--text-main);
+    }
+    .btn:hover { background: var(--bg-beige); border-color: var(--border-strong); transform: translateY(-1px); }
+    .btn:active { transform: translateY(0); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+    .btn-primary {
+      background: var(--rose-deep);
+      color: #FFFDFA;
+      border-color: var(--rose-deep);
+      box-shadow: 0 3px 10px rgba(148, 68, 87, 0.22);
+    }
+    .btn-primary:hover { background: #7D3648; border-color: #7D3648; color: #FFFDFA; }
+
+    .btn-honey {
+      background: var(--amber);
+      color: #FFFDFA;
+      border-color: var(--amber);
+      box-shadow: 0 3px 10px rgba(183, 122, 50, 0.22);
+    }
+    .btn-honey:hover { background: var(--amber-dark); border-color: var(--amber-dark); color: #FFFDFA; }
+
+    .btn-verify {
+      background: var(--sage-pastel);
+      color: var(--sage-dark);
+      border-color: var(--sage-border);
+    }
+    .btn-verify:hover { background: #CCE0C9; border-color: var(--sage-dark); }
+
+    .btn-rose {
+      background: var(--rose-light);
+      color: var(--rose-deep);
+      border-color: var(--rose-dusty);
+    }
+    .btn-rose:hover { background: var(--rose-pastel); border-color: var(--rose-deep); }
+    .btn-rose[aria-pressed="true"] {
+      background: var(--rose-deep);
+      color: #FFFDFA;
+      border-color: var(--rose-deep);
+    }
+
+    .btn-soft {
+      background: var(--bg-soft);
+      color: var(--text-main);
+      border-color: var(--border-subtle);
+    }
+    .btn-soft:hover { background: var(--bg-beige); }
+    .btn-sm { height: 34px; padding: 0 12px; font-size: 0.79rem; }
+
+    /* =========================================================================
+       MODO GUIADO (5 PASOS)
+       ========================================================================= */
+    .guided-panel {
+      background: linear-gradient(135deg, #FFFDFB 0%, #FDF0F3 100%);
+      border: 1px solid var(--rose-dusty);
+      border-left: 5px solid var(--rose-deep);
+      border-radius: var(--radius-lg);
+      padding: 16px 22px;
+      box-shadow: var(--shadow-sm);
+      display: grid;
+      gap: 12px;
+    }
+    .guided-panel.hidden { display: none; }
+    .guided-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .guided-steps-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .step-tab {
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      padding: 6px 12px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-card);
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all 150ms var(--ease);
+    }
+    .step-tab:hover { border-color: var(--rose-mid); color: var(--rose-deep); }
+    .step-tab[aria-selected="true"] {
+      background: var(--rose-deep);
+      color: #FFFDFA;
+      border-color: var(--rose-deep);
+      font-weight: 600;
+    }
+    .guided-body {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+    }
+    .guided-title { margin: 0 0 4px; font-size: 0.98rem; font-weight: 700; color: var(--rose-deep); }
+    .guided-desc { margin: 0; font-size: 0.87rem; color: var(--text-main); max-width: 78ch; }
+    .guided-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    /* =========================================================================
+       TAGS / BADGES
+       ========================================================================= */
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: var(--radius-pill);
+      font-size: 0.71rem;
+      font-weight: 600;
+      font-family: var(--font-mono);
+      letter-spacing: 0.03em;
+      width: fit-content;
+      border: 1px solid transparent;
+    }
+    .tag-ok    { background: var(--sage-pastel); color: var(--sage-dark); border-color: var(--sage-border); }
+    .tag-warn  { background: var(--warn-bg); color: var(--warn-text); border-color: var(--warn-border); }
+    .tag-err   { background: var(--err-bg); color: var(--err-text); border-color: var(--err-border); }
+    .tag-rose  { background: var(--rose-light); color: var(--rose-deep); border-color: var(--rose-dusty); }
+    .tag-honey { background: var(--honey-soft); color: var(--amber-dark); border-color: #E7C995; }
+    .tag-soft  { background: var(--bg-beige); color: var(--text-secondary); border-color: var(--border-subtle); }
+
+    /* =========================================================================
+       KPI STRIP (4 TARJETAS REDONDEADAS)
+       ========================================================================= */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .kpi-tile {
+      position: relative;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 16px 18px;
+      display: grid;
+      gap: 6px;
+      align-content: start;
+      box-shadow: var(--shadow-sm);
+      transition: transform 160ms var(--ease), box-shadow 160ms var(--ease);
+    }
+    .kpi-tile:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+    .kpi-tile.status-ok      { border-top: 4px solid var(--sage-dark); }
+    .kpi-tile.status-warn    { border-top: 4px solid var(--honey); }
+    .kpi-tile.status-err     { border-top: 4px solid var(--rose-deep); }
+    .kpi-tile.status-rose    { border-top: 4px solid var(--rose-mid); }
+    .kpi-tile.status-honey   { border-top: 4px solid var(--honey); }
+
+    .kpi-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-weight: 600;
+      font-size: clamp(1.38rem, 1.15rem + 0.6vw, 1.8rem);
+      line-height: 1.15;
+      color: var(--text-main);
+    }
+    .kpi-value-sm {
+      font-weight: 700;
+      font-size: 0.96rem;
+      line-height: 1.28;
+      color: var(--text-main);
+    }
+    .kpi-sub { font-size: 0.78rem; color: var(--text-secondary); line-height: 1.38; }
+
+    .stat-bar {
+      height: 7px;
+      background: var(--bg-beige);
+      border-radius: var(--radius-pill);
+      overflow: hidden;
+      margin-top: 2px;
+    }
+    .stat-bar > span {
+      display: block;
+      height: 100%;
+      border-radius: var(--radius-pill);
+      background: var(--honey);
+      transition: width 220ms var(--ease);
+    }
+    .stat-bar > span.bar-ok   { background: var(--sage-dark); }
+    .stat-bar > span.bar-rose { background: var(--rose-mid); }
+    .stat-bar > span.bar-err  { background: var(--err-text); }
+
+    /* Semáforo */
+    .traffic-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .traffic-light {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-soft);
+      border: 1px solid var(--border-strong);
+      padding: 4px 8px;
+      border-radius: var(--radius-pill);
+      flex-shrink: 0;
+    }
+    .tl-dot {
+      width: 11px; height: 11px; border-radius: 50%;
+      background: #CFC0B8; opacity: 0.4;
+      transition: all 180ms ease;
+    }
+    .tl-dot.tl-green.is-on  { background: #5B8C61; opacity: 1; box-shadow: 0 0 0 3px rgba(91, 140, 97, 0.25); }
+    .tl-dot.tl-yellow.is-on { background: #D8A24A; opacity: 1; box-shadow: 0 0 0 3px rgba(216, 162, 74, 0.28); }
+    .tl-dot.tl-red.is-on    { background: #C24E6B; opacity: 1; box-shadow: 0 0 0 3px rgba(194, 78, 107, 0.25); }
+
+    /* =========================================================================
+       CONTROLES, SLIDERS, INPUTS Y CHECKBOXES
+       ========================================================================= */
+    .section-head {
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 7px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .section-title {
+      font-weight: 700;
+      font-size: 0.94rem;
+      margin: 0;
+      color: var(--text-main);
+    }
+
+    .preset-pills {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .chip-btn {
+      padding: 7px 8px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-soft);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 150ms var(--ease);
+      text-align: center;
+    }
+    .chip-btn:hover { background: var(--rose-light); border-color: var(--rose-dusty); color: var(--rose-deep); }
+    .chip-btn.active {
+      background: var(--rose-deep);
+      color: #FFFDFA;
+      border-color: var(--rose-deep);
+      box-shadow: 0 2px 6px rgba(148, 68, 87, 0.22);
+    }
+
+    .control-group { display: grid; gap: 5px; }
+    .control-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 6px;
+    }
+    .control-label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-main);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .control-hint {
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      color: var(--text-muted);
+    }
+    .slider-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 68px;
+      gap: 8px;
+      align-items: center;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-beige);
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: var(--rose-deep);
+      border: 2px solid #FFFDFA;
+      box-shadow: 0 1px 4px rgba(148, 68, 87, 0.32);
+      cursor: pointer;
+      transition: transform 120ms ease, background-color 120ms ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+      background: var(--amber);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: var(--rose-deep);
+      border: 2px solid #FFFDFA;
+      box-shadow: 0 1px 4px rgba(148, 68, 87, 0.32);
+      cursor: pointer;
+    }
+
+    .num-input, .select-input {
+      height: 34px;
+      background: var(--bg-soft);
+      color: var(--text-main);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 0 8px;
+      font-family: var(--font-mono);
+      font-size: 0.81rem;
+      width: 100%;
+      transition: border-color 140ms ease, background-color 140ms ease;
+    }
+    .num-input:focus, .select-input:focus {
+      background: #FFFDFA;
+      border-color: var(--rose-mid);
+    }
+    .num-input { text-align: right; }
+    .select-input { font-family: var(--font-sans); font-weight: 500; cursor: pointer; }
+
+    .checkbox-list { display: grid; gap: 7px; }
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-soft);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 7px 10px;
+      font-size: 0.8rem;
+      color: var(--text-main);
+      cursor: pointer;
+      transition: background-color 140ms ease;
+    }
+    .checkbox-row:hover { background: var(--rose-light); }
+    .checkbox-row input {
+      accent-color: var(--rose-deep);
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    /* =========================================================================
+       TARJETA DEL CROMATOGRAMA, TABLAS Y VAN DEEMTER
+       ========================================================================= */
+    .chart-card, .table-card, .secondary-card, .doc-section, .footer-sources {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
+      display: grid;
+      gap: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .chart-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 10px;
+    }
+    .chart-title {
+      font-weight: 700;
+      font-size: 1.04rem;
+      margin: 0 0 2px;
+      color: var(--text-main);
+    }
+    .legend-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      font-size: 0.78rem;
+      color: var(--text-main);
+    }
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .swatch {
+      width: 10px;
+      height: 10px;
+      display: inline-block;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+    .swatch-line {
+      width: 18px;
+      height: 3px;
+      display: inline-block;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+
+    .hover-readout {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-blush);
+      border: 1px solid var(--rose-pastel);
+      border-radius: var(--radius-sm);
+      padding: 7px 12px;
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+    }
+    #hover-coords {
+      font-family: var(--font-mono);
+      font-weight: 600;
+      color: var(--rose-deep);
+    }
+
+    .svg-well {
+      background: #FFFDFB;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      width: 100%;
+    }
+    #chromatogram-svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      user-select: none;
+      touch-action: pan-y;
+    }
+
+    .narrative-box {
+      margin: 0;
+      background: var(--bg-soft);
+      border: 1px solid var(--border-subtle);
+      border-left: 4px solid var(--rose-mid);
+      border-radius: var(--radius-sm);
+      padding: 10px 14px;
+      font-size: 0.84rem;
+      color: var(--text-main);
+    }
+    .hl-story { color: var(--rose-deep); font-weight: 700; }
+    .hl-ref   { color: var(--col-ref); font-weight: 700; }
+
+    /* Tablas */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+    }
+    thead th {
+      background: var(--bg-beige);
+      color: var(--text-main);
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border-strong);
+      white-space: nowrap;
+    }
+    thead th.num, tbody td.num, tfoot td.num { text-align: right; }
+    tbody tr { border-bottom: 1px solid var(--border-subtle); }
+    tbody tr:nth-child(even) { background: #FCF8F5; }
+    tbody tr:hover { background: var(--rose-light); }
+    tbody td { padding: 9px 12px; vertical-align: middle; }
+    tbody td.num, tfoot td.num {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+    tfoot tr {
+      background: var(--bg-soft);
+      border-top: 2px solid var(--border-strong);
+      font-weight: 700;
+    }
+    tfoot td { padding: 10px 12px; }
+    .analyte-cell { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+    .delta-pos { color: var(--rose-deep); font-weight: 600; }
+    .delta-neg { color: var(--sage-dark); font-weight: 600; }
+
+    /* Van Deemter y mini-estadísticas */
+    .secondary-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+    .formula-pill {
+      background: var(--honey-soft);
+      border: 1px solid #E8CFA0;
+      border-radius: var(--radius-sm);
+      padding: 7px 12px;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--amber-dark);
+      font-weight: 600;
+    }
+    .mini-stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .mini-stat {
+      background: var(--bg-soft);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      display: grid;
+      gap: 4px;
+    }
+    .mini-stat-val {
+      font-family: var(--font-mono);
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    /* =========================================================================
+       ECUACIONES, SUPUESTOS Y REFERENCIAS
+       ========================================================================= */
+    .equations-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .eq-box {
+      background: var(--bg-soft);
+      border: 1px solid var(--border-subtle);
+      border-left: 4px solid var(--honey);
+      border-radius: var(--radius-md);
+      padding: 13px 15px;
+      display: grid;
+      gap: 5px;
+    }
+    .eq-box.rose-accent { border-left-color: var(--rose-mid); }
+    .eq-formula {
+      font-family: var(--font-mono);
+      font-size: 0.81rem;
+      font-weight: 600;
+      color: var(--text-main);
+      word-break: break-word;
+    }
+
+    .verify-note-bar {
+      background: var(--sage-pastel);
+      border: 1px solid var(--sage-border);
+      border-radius: var(--radius-md);
+      padding: 12px 16px;
+      font-size: 0.85rem;
+      color: var(--sage-dark);
+      font-weight: 600;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    details.assumptions-panel {
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      background: var(--bg-soft);
+      overflow: hidden;
+    }
+    details.assumptions-panel summary {
+      padding: 13px 16px;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 0.9rem;
+      color: var(--text-main);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      list-style: none;
+    }
+    details.assumptions-panel summary::-webkit-details-marker { display: none; }
+    details.assumptions-panel summary:hover { background: var(--rose-light); }
+    .assumptions-body {
+      padding: 0 16px 16px;
+      border-top: 1px solid var(--border-subtle);
+      background: #FFFDFA;
+    }
+    .assumptions-list {
+      margin: 12px 0 0;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      gap: 8px;
+    }
+    .assumptions-list li {
+      padding: 9px 12px;
+      background: var(--bg-soft);
+      border-left: 3px solid var(--rose-dusty);
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      font-size: 0.83rem;
+      line-height: 1.48;
+    }
+    .assumptions-list li strong { color: var(--text-main); }
+    .assumptions-list li span { color: var(--text-secondary); }
+
+    .footer-sources {
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+    .ref-list {
+      margin: 0;
+      padding-left: 20px;
+      display: grid;
+      gap: 6px;
+    }
+
+    /* =========================================================================
+       MODAL DE PRUEBA DE VERIFICACIÓN
+       ========================================================================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(68, 55, 48, 0.52);
+      backdrop-filter: blur(3px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+    .modal-backdrop.hidden { display: none; }
+    .modal-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      border-top: 5px solid var(--sage-dark);
+      border-radius: var(--radius-lg);
+      max-width: 720px;
+      width: 100%;
+      padding: 22px 24px;
+      box-shadow: var(--shadow-lg);
+      display: grid;
+      gap: 14px;
+      max-height: 92vh;
+      overflow-y: auto;
+    }
+    .modal-card.is-failed { border-top-color: var(--err-text); }
+    .verify-hero {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--sage-pastel);
+      border: 1px solid var(--sage-border);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      color: var(--sage-dark);
+    }
+    .modal-card.is-failed .verify-hero {
+      background: var(--err-bg);
+      border-color: var(--err-border);
+      color: var(--err-text);
+    }
+    .verify-big-num {
+      font-family: var(--font-mono);
+      font-size: 2.1rem;
+      font-weight: 700;
+      line-height: 1.05;
+    }
+
+    .hidden { display: none !important; }
+
+    /* =========================================================================
+       RESPONSIVE DESIGN
+       ========================================================================= */
+    @media (max-width: 1180px) {
+      .workspace-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+      .center-chrom-col {
+        grid-column: 1 / -1;
+        order: -1;
+        position: static;
+      }
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .secondary-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 760px) {
+      .page-grid { padding: 12px; gap: 14px; }
+      .masthead, .chart-card, .table-card, .secondary-card, .doc-section, .footer-sources {
+        padding: 14px;
+      }
+      .workspace-grid,
+      .kpi-grid,
+      .equations-grid {
+        grid-template-columns: 1fr;
+      }
+      .mini-stats-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page-grid">
+    <!-- =======================================================================
+         1. ENCABEZADO / MASTHEAD
+         ======================================================================= -->
+    <header class="masthead">
+      <div class="masthead-top">
+        <div>
+          <span class="label">Tema 5 · Bina 5 (Vielka Rodríguez y Fernando Vázquez) · HPLC-RID · Columna NH₂</span>
+          <h1 class="headline">Simulador HPLC-RID · <span>Azúcares en Miel y Jarabe de Agave</span></h1>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="btn btn-rose btn-sm" id="btn-guided-toggle" aria-pressed="false" onclick="toggleGuidedMode()">
+            Modo guiado (5 pasos)
+          </button>
+          <button type="button" class="btn btn-verify btn-sm" onclick="runVerificationTest()">
+            Prueba de verificación (F/G = 1.00)
+          </button>
+          <button type="button" class="btn btn-honey btn-sm" onclick="captureCurrentAsReference()">
+            Fijar referencia
+          </button>
+          <button type="button" class="btn btn-soft btn-sm" onclick="exportToCSV()">
+            Exportar CSV
+          </button>
+          <button type="button" class="btn btn-soft btn-sm" onclick="handleResetClick(this)">
+            Restablecer
+          </button>
+        </div>
+      </div>
+      <p class="lede">
+        Simulación interactiva de cromatografía líquida con detector de índice de refracción (<strong>HPLC-RID</strong>) en columna amino (NH₂, 250 × 4.6 mm, 5 µm). Permite analizar la separación de fructosa, glucosa, sacarosa y maltosa, evaluar la eficiencia de columna (Van Deemter) y detectar adulteración con jarabes basada en Gün &amp; Karaoğlu (2024), NOM-004-SAG/GAN-2018 y NOM-003-SAGARPA-2016.
+      </p>
+      <p class="status-toast" id="status-toast" aria-live="polite"></p>
+    </header>
+
+    <!-- =======================================================================
+         2. PANEL DE MODO GUIADO (5 PASOS)
+         ======================================================================= -->
+    <section class="guided-panel hidden" id="guided-panel" aria-label="Recorrido guiado del simulador">
+      <div class="guided-header">
+        <span class="label" style="color: var(--rose-deep);">Recorrido guiado interactivo</span>
+        <div class="guided-steps-nav" role="tablist" aria-label="Pasos del modo guiado">
+          <button type="button" class="step-tab" id="tab-step-0" role="tab" aria-selected="true" onclick="selectGuidedStep(0)">1. Orden NH₂</button>
+          <button type="button" class="step-tab" id="tab-step-1" role="tab" aria-selected="false" onclick="selectGuidedStep(1)">2. % ACN</button>
+          <button type="button" class="step-tab" id="tab-step-2" role="tab" aria-selected="false" onclick="selectGuidedStep(2)">3. Flujo / Van Deemter</button>
+          <button type="button" class="step-tab" id="tab-step-3" role="tab" aria-selected="false" onclick="selectGuidedStep(3)">4. Adulteración MS 20%</button>
+          <button type="button" class="step-tab" id="tab-step-4" role="tab" aria-selected="false" onclick="selectGuidedStep(4)">5. Agave NOM-003</button>
+        </div>
+      </div>
+      <div class="guided-body">
+        <div>
+          <h2 class="guided-title" id="guided-step-title">Paso 1: Orden de elución característico en columna amino (NH₂)</h2>
+          <p class="guided-desc" id="guided-step-desc"></p>
+        </div>
+        <div class="guided-actions">
+          <button type="button" class="btn btn-soft btn-sm" id="btn-prev-step" onclick="stepGuided(-1)">Anterior</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="applyGuidedStepScenario()">Aplicar escenario</button>
+          <button type="button" class="btn btn-soft btn-sm" id="btn-next-step" onclick="stepGuided(1)">Siguiente</button>
+          <button type="button" class="btn btn-soft btn-sm" onclick="toggleGuidedMode()">Cerrar</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================================
+         3. TARJETAS KPI Y SEMÁFORO DE DIAGNÓSTICO
+         ======================================================================= -->
+    <section class="kpi-grid" aria-label="Indicadores principales de composición y separación">
+      <!-- KPI 1: Diagnóstico y Semáforo -->
+      <article class="kpi-tile status-ok" id="kpi-verdict-tile">
+        <div class="kpi-head">
+          <span class="label">Diagnóstico composicional</span>
+          <span class="tag tag-soft" id="kpi-norm-tag">NOM-004</span>
+        </div>
+        <div class="traffic-row">
+          <div class="traffic-light" aria-label="Semáforo de cumplimiento normativo">
+            <span class="tl-dot tl-green is-on" id="tl-green" title="Compatible"></span>
+            <span class="tl-dot tl-yellow" id="tl-yellow" title="Perfil atípico"></span>
+            <span class="tl-dot tl-red" id="tl-red" title="Alerta / incumplimiento"></span>
+          </div>
+          <span class="tag tag-ok" id="kpi-verdict-badge">COMPATIBLE</span>
+        </div>
+        <div class="kpi-value-sm" id="kpi-verdict-title">Perfil compatible con miel pura</div>
+        <span class="kpi-sub" id="kpi-verdict-note">F+G ≥ 60 g/100 g · Sacarosa ≤ 5.0 g/100 g · Maltosa basal.</span>
+      </article>
+
+      <!-- KPI 2: Razón F/G -->
+      <article class="kpi-tile status-rose">
+        <div class="kpi-head">
+          <span class="label">Razón Fructosa / Glucosa (F/G)</span>
+          <span class="tag tag-rose">C_F / C_G</span>
+        </div>
+        <div class="kpi-value" id="kpi-fg-ratio">1.24</div>
+        <div class="stat-bar"><span id="bar-fg-ratio" class="bar-rose" style="width: 56%;"></span></div>
+        <span class="kpi-sub" id="kpi-fg-ratio-delta">Equilibrio floral típico (1.10–1.70)</span>
+      </article>
+
+      <!-- KPI 3: Azúcares reductores F + G -->
+      <article class="kpi-tile status-honey">
+        <div class="kpi-head">
+          <span class="label">Azúcares reductores (F + G)</span>
+          <span class="tag tag-honey">≥ 60 g/100 g</span>
+        </div>
+        <div class="kpi-value" id="kpi-fg-sum">72.9 g/100 g</div>
+        <div class="stat-bar"><span id="bar-fg-sum" class="bar-ok" style="width: 73%;"></span></div>
+        <span class="kpi-sub" id="kpi-fg-delta">Igual a la referencia fijada</span>
+      </article>
+
+      <!-- KPI 4: Maltosa y Resolución Rs -->
+      <article class="kpi-tile status-rose">
+        <div class="kpi-head">
+          <span class="label">Maltosa y Resolución (Rₛ)</span>
+          <span class="tag tag-rose">Marcador</span>
+        </div>
+        <div class="kpi-value" id="kpi-maltose">1.87 g/100 g</div>
+        <div class="stat-bar"><span id="bar-maltose" class="bar-rose" style="width: 6%;"></span></div>
+        <span class="kpi-sub" id="kpi-maltose-delta">Nivel basal · Rₛ (F/G) = 1.82 (Basal)</span>
+      </article>
+    </section>
+
+    <!-- =======================================================================
+         4. WORKSPACE PRINCIPAL (CONTROLES 1-2 | CROMATOGRAMA | CONTROLES 3-4)
+         ======================================================================= -->
+    <section class="workspace-grid">
+      <!-- PANEL IZQUIERDO DE CONTROLES (1 Y 2) -->
+      <aside class="controls-stack" aria-label="Condiciones instrumentales y muestra">
+        <div class="controls-rail-title">
+          <span class="label" style="color: var(--rose-deep);">Método y Muestra</span>
+          <span class="tag tag-rose" style="padding: 1px 8px; font-size: 0.66rem;">Solo HPLC-RID</span>
+        </div>
+
+        <!-- 1. Condiciones instrumentales NH2 -->
+        <div class="card-panel">
+          <div class="section-head">
+            <h2 class="section-title">1. Condiciones HPLC-RID (NH₂)</h2>
+          </div>
+
+          <div class="preset-pills" aria-label="Protocolos de referencia NH2">
+            <button type="button" class="chip-btn active" id="chip-method-a" onclick="applyMethodPreset('A')">Gün 2024 · 80:20 · 1.3</button>
+            <button type="button" class="chip-btn" id="chip-method-b" onclick="applyMethodPreset('B')">ChroZen · 75:25 · 1.0</button>
+          </div>
+
+          <div class="control-group">
+            <div class="control-header">
+              <label class="control-label" for="input-acn">Acetonitrilo en fase móvil</label>
+              <span class="control-hint" id="label-mobile-ratio">80:20 ACN:H₂O</span>
+            </div>
+            <div class="slider-row">
+              <input type="range" id="slider-acn" min="65" max="85" step="1" value="80" oninput="onAcnChange(this.value)">
+              <input type="number" id="input-acn" class="num-input" min="65" max="85" step="1" value="80" oninput="onAcnChange(this.value)">
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-header">
+              <label class="control-label" for="input-flow">Flujo isocrático (F)</label>
+              <span class="control-hint">0.60–1.80 mL/min</span>
+            </div>
+            <div class="slider-row">
+              <input type="range" id="slider-flow" min="0.60" max="1.80" step="0.05" value="1.30" oninput="onFlowChange(this.value)">
+              <input type="number" id="input-flow" class="num-input" min="0.60" max="1.80" step="0.05" value="1.30" oninput="onFlowChange(this.value)">
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-header">
+              <label class="control-label" for="input-temp">Temperatura columna y RID</label>
+              <span class="control-hint">25–45 °C</span>
+            </div>
+            <div class="slider-row">
+              <input type="range" id="slider-temp" min="25" max="45" step="1" value="30" oninput="onTempChange(this.value)">
+              <input type="number" id="input-temp" class="num-input" min="25" max="45" step="1" value="30" oninput="onTempChange(this.value)">
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Muestra y adulteración -->
+        <div class="card-panel">
+          <div class="section-head">
+            <h2 class="section-title">2. Muestra y adulteración</h2>
+          </div>
+
+          <div class="control-group">
+            <label class="control-label" for="select-preset">Escenario de muestra</label>
+            <select id="select-preset" class="select-input" onchange="onPresetChange(this.value)">
+              <option value="H1">Miel floral pura H1 (Gün 2024)</option>
+              <option value="H2">Miel floral pura H2 (Gün 2024)</option>
+              <option value="GFS">Miel H1 + jarabe glucosa-fructosa (GFS)</option>
+              <option value="MS">Miel H1 + jarabe de maltosa (MS)</option>
+              <option value="AGAVE_PURE">Jarabe de agave puro (NOM-003)</option>
+              <option value="AGAVE_MIX">Miel H1 + jarabe de agave (mezcla)</option>
+              <option value="SUC">Miel H1 + jarabe de sacarosa</option>
+              <option value="CUSTOM">Composición personalizada</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <label class="control-label" for="select-syrup">Jarabe adulterante</label>
+            <select id="select-syrup" class="select-input" onchange="onSyrupTypeChange(this.value)">
+              <option value="GFS">GFS — Jarabe de maíz glucosa-fructosa (Gün 2024)</option>
+              <option value="MS">MS — Jarabe alto en maltosa (Gün 2024)</option>
+              <option value="AGAVE">Agave — Jarabe de agave (NOM-003)</option>
+              <option value="SUC">SUC — Jarabe de sacarosa</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <div class="control-header">
+              <label class="control-label" for="input-adulteration">Nivel de adulteración (% p/p)</label>
+              <span class="control-hint" id="label-adulteration-pct">0 %</span>
+            </div>
+            <div class="slider-row">
+              <input type="range" id="slider-adulteration" min="0" max="50" step="1" value="0" oninput="onAdulterationChange(this.value)">
+              <input type="number" id="input-adulteration" class="num-input" min="0" max="50" step="1" value="0" oninput="onAdulterationChange(this.value)">
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- COLUMNA CENTRAL: CROMATOGRAMA INTERACTIVO -->
+      <div class="center-chrom-col">
+        <section class="chart-card" aria-label="Cromatograma HPLC-RID interactivo">
+          <div class="chart-header">
+            <div>
+              <h2 class="chart-title">Cromatograma HPLC-RID · Columna Amino (NH₂)</h2>
+              <span class="label" id="chart-subtitle">Señal RID (µRIU) vs Tiempo (min) · 80:20 ACN:H₂O · 1.30 mL/min · 30 °C</span>
+            </div>
+            <div class="legend-row">
+              <span class="legend-item"><span class="swatch-line" style="background: var(--col-story);"></span><strong>Actual</strong></span>
+              <span class="legend-item" id="legend-compare-item"><span class="swatch-line" style="background: transparent; border-top: 2px dashed var(--col-ref); height: 0;"></span><span id="ref-caption">Ref: Miel H1 · 80:20</span></span>
+              <span class="legend-item"><span class="swatch" style="background: var(--col-fru);"></span>Fru</span>
+              <span class="legend-item"><span class="swatch" style="background: var(--col-glu);"></span>Glu</span>
+              <span class="legend-item"><span class="swatch" style="background: var(--col-suc);"></span>Sac</span>
+              <span class="legend-item"><span class="swatch" style="background: var(--col-mal);"></span>Mal</span>
+            </div>
+          </div>
+
+          <div class="hover-readout">
+            <span>Desliza el cursor sobre el cromatograma para inspeccionar tiempo y respuesta RID.</span>
+            <span id="hover-coords">t = — min · Actual = — µRIU · Ref = — µRIU</span>
+          </div>
+
+          <div class="svg-well">
+            <svg id="chromatogram-svg" viewBox="0 0 840 375" role="img" aria-label="Gráfica interactiva del cromatograma HPLC-RID">
+              <g id="chrom-curves"></g>
+              <line id="chrom-crosshair" x1="58" y1="34" x2="58" y2="330" stroke="#944457" stroke-width="1" stroke-dasharray="3 3" visibility="hidden"/>
+              <circle id="chrom-dot-cur" cx="58" cy="330" r="4.5" fill="#944457" stroke="#FFFDFA" stroke-width="1.5" visibility="hidden"/>
+              <circle id="chrom-dot-ref" cx="58" cy="330" r="3.8" fill="#6D8299" stroke="#FFFDFA" stroke-width="1.2" visibility="hidden"/>
+              <rect id="chrom-hit-area" x="58" y="34" width="756" height="296" fill="transparent" style="cursor: crosshair;"/>
+            </svg>
+          </div>
+
+          <p class="narrative-box" id="narrative-summary"></p>
+        </section>
+      </div>
+
+      <!-- PANEL DERECHO DE CONTROLES (3 Y 4) -->
+      <aside class="controls-stack" aria-label="Concentraciones de azúcares y capas visuales">
+        <div class="controls-rail-title">
+          <span class="label" style="color: var(--rose-deep);">Azúcares y Capas</span>
+          <span class="tag tag-honey" style="padding: 1px 8px; font-size: 0.66rem;">Vista en vivo</span>
+        </div>
+
+        <!-- 3. Concentraciones de azúcares -->
+        <div class="card-panel">
+          <div class="section-head">
+            <h2 class="section-title">3. Concentración de azúcares (g/100 g)</h2>
+          </div>
+
+          <div class="control-group">
+            <div class="control-header">
+              <label class="control-label" for="input-fru"><span class="swatch" style="background: var(--col-fru);"></span>Fructosa</label>
+              <span class="control-hint">0–80 g/100 g</span>
+            </div>
+            <div class="slider-row">
+              <input type="range" id="slider-fru" min="0" max="80" step="0.1" value="40.4" oninput="onSugarChange('fru', this.value)">
+              <input type="number" id="input-fru" class="num-input" min="0" max="80" step="0.1" value="40.4" oninput="onSugarChange('fru', this.value)">
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-header">
+              <label class="control-label" for="input-glu"><span class="swatch" style="background: var(--col-glu);"></span>Glucosa</label>
+              <span class="control-hint">0–50 g/100 g</span>
+            </div>
+            <div class="slider-row">
+              <input type="range" id="slider-glu" min="0" max="50" step="0.1" value="32.6" oninput="onSugarChange('glu', this.value)">
+              <input type="number" id="input-glu" class="num-input" min="0" max="50" step="0.1" value="32.6" oninput="onSugarChange('glu', this.value)">
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-header">
+              <label class="control-label" for="input-suc"><span class="swatch" style="background: var(--col-suc);"></span>Sacarosa</label>
+              <span class="control-hint">0–30 g/100 g</span>
+            </div>
+            <div class="slider-row">
+              <input type="range" id="slider-suc" min="0" max="30" step="0.1" value="0.3" oninput="onSugarChange('suc', this.value)">
+              <input type="number" id="input-suc" class="num-input" min="0" max="30" step="0.1" value="0.3" oninput="onSugarChange('suc', this.value)">
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-header">
+              <label class="control-label" for="input-mal"><span class="swatch" style="background: var(--col-mal);"></span>Maltosa</label>
+              <span class="control-hint">0–40 g/100 g</span>
+            </div>
+            <div class="slider-row">
+              <input type="range" id="slider-mal" min="0" max="40" step="0.1" value="1.9" oninput="onSugarChange('mal', this.value)">
+              <input type="number" id="input-mal" class="num-input" min="0" max="40" step="0.1" value="1.9" oninput="onSugarChange('mal', this.value)">
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. Capas del cromatograma -->
+        <div class="card-panel">
+          <div class="section-head">
+            <h2 class="section-title">4. Capas del cromatograma</h2>
+          </div>
+          <div class="checkbox-list">
+            <label class="checkbox-row">
+              <input type="checkbox" id="chk-show-ref" checked onchange="onOptionToggle()">
+              <span>Comparar con referencia fijada</span>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="chk-show-fill" checked onchange="onOptionToggle()">
+              <span>Relleno pastel por analito</span>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="chk-show-deconv" onchange="onOptionToggle()">
+              <span>Picos individuales (deconvolución)</span>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="chk-show-labels" checked onchange="onOptionToggle()">
+              <span>Etiquetas de picos y tiempo muerto (t₀)</span>
+            </label>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- =======================================================================
+         4B. RESULTADOS CUANTITATIVOS Y CURVA DE VAN DEEMTER
+         ======================================================================= -->
+    <div class="analysis-stack">
+      <!-- TABLA DE CUANTIFICACIÓN -->
+      <section class="table-card" aria-label="Tabla de integración y cuantificación">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Cuantificación cromatográfica por analito</h2>
+            <span class="label">Integración de picos RID · Orden de elución NH₂: Fructosa → Glucosa → Sacarosa → Maltosa</span>
+          </div>
+          <span class="tag tag-rose">4 analitos RID</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Analito</th>
+                <th class="num">tR actual (min)</th>
+                <th class="num">ΔtR vs. ref</th>
+                <th class="num">Altura (µRIU)</th>
+                <th class="num">Área (µRIU·s)</th>
+                <th class="num">Conc. (g/100 g)</th>
+                <th class="num">% Área</th>
+              </tr>
+            </thead>
+            <tbody id="quant-table-body"></tbody>
+            <tfoot id="quant-table-foot"></tfoot>
+          </table>
+        </div>
+      </section>
+
+      <!-- VAN DEEMTER Y MÉTRICAS SECUNDARIAS -->
+      <section class="secondary-card" aria-label="Curva de Van Deemter y eficiencia de columna">
+        <div class="secondary-grid">
+          <div style="display:grid; gap:10px;">
+            <div class="section-head">
+              <div>
+                <h2 class="section-title">Curva de Van Deemter (H vs. Flujo)</h2>
+                <span class="label">Eficiencia de separación en columna NH₂ (250 mm, 5 µm)</span>
+              </div>
+            </div>
+            <div class="formula-pill">
+              H = A + B/u + C·u &nbsp;·&nbsp; <span id="vd-live-terms">A = 10.5 µm · B/u = 9.0 µm · C·u = 23.1 µm</span>
+            </div>
+            <div class="svg-well">
+              <svg id="vandeemter-svg" viewBox="0 0 460 225" style="display:block;width:100%;height:auto;" role="img" aria-label="Curva de Van Deemter H frente a flujo"></svg>
+            </div>
+          </div>
+
+          <div style="display:grid; gap:12px;">
+            <div class="section-head">
+              <div>
+                <h2 class="section-title">Parámetros cromatográficos</h2>
+                <span class="label">Platos teóricos (N) y resolución (Rₛ ≥ 1.50 basal)</span>
+              </div>
+            </div>
+            <div class="mini-stats-grid">
+              <div class="mini-stat">
+                <span class="label">Platos teóricos (N)</span>
+                <span class="mini-stat-val" id="sec-plates">5,870</span>
+              </div>
+              <div class="mini-stat">
+                <span class="label">Altura de plato (H)</span>
+                <span class="mini-stat-val" id="sec-hetp">42.6 µm</span>
+              </div>
+              <div class="mini-stat">
+                <span class="label">Rₛ (Fructosa / Glucosa)</span>
+                <span class="mini-stat-val" id="sec-rs-fg">1.82</span>
+              </div>
+              <div class="mini-stat">
+                <span class="label">Rₛ (Glucosa / Sacarosa)</span>
+                <span class="mini-stat-val" id="sec-rs-gs">4.95</span>
+              </div>
+              <div class="mini-stat">
+                <span class="label">Tiempo muerto (t₀)</span>
+                <span class="mini-stat-val" id="sec-t0">2.08 min</span>
+              </div>
+              <div class="mini-stat">
+                <span class="label">Duración de corrida</span>
+                <span class="mini-stat-val" id="sec-runtime">13.5 min</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- =======================================================================
+         5. ECUACIONES DEL MODELO Y SUPUESTOS EXPLÍCITOS
+         ======================================================================= -->
+    <section class="doc-section" aria-label="Ecuaciones fisicoquímicas y supuestos explícitos">
+      <div class="section-head">
+        <h2 class="section-title">Ecuaciones del modelo y supuestos explícitos</h2>
+        <span class="tag tag-honey">Fundamento HPLC-RID · NH₂</span>
+      </div>
+
+      <div class="equations-grid">
+        <div class="eq-box rose-accent">
+          <span class="label">1. Cuantificación RID y Razón F/G</span>
+          <div class="eq-formula">Área_i = (C_i · RF_i / F) · K_RID</div>
+          <div class="eq-formula">C_i = (Área_i · F) / (RF_i · K_RID)</div>
+          <div class="eq-formula">F/G = C_Fructosa / C_Glucosa</div>
+          <span class="kpi-sub">El detector RID es sensible a la concentración; al reducir el flujo F aumenta el tiempo de residencia en la celda y el área integrada.</span>
+        </div>
+
+        <div class="eq-box">
+          <span class="label">2. Retención en fase amino (NH₂)</span>
+          <div class="eq-formula">k'_i = k₀,i · exp[S_ACN · (φ_ACN − 0.75)] · f(T)</div>
+          <div class="eq-formula">t_R,i = t₀ · (1 + k'_i) &nbsp;|&nbsp; t₀ = V₀ / F</div>
+          <span class="kpi-sub">En fase normal/HILIC (NH₂), el agua es el eluyente fuerte: reducir % ACN disminuye k' y acorta los tiempos de retención.</span>
+        </div>
+
+        <div class="eq-box rose-accent">
+          <span class="label">3. Eficiencia (Van Deemter)</span>
+          <div class="eq-formula">H = A + B/u + C·u &nbsp;|&nbsp; N = L / H</div>
+          <div class="eq-formula">u_ópt = √(B / C) &nbsp;|&nbsp; σ_i = t_R,i / √(0.85·N)</div>
+          <span class="kpi-sub">Modela la dispersión de banda (A: remolino, B/u: difusión longitudinal, C·u: transferencia de masa) con L = 250 mm.</span>
+        </div>
+
+        <div class="eq-box">
+          <span class="label">4. Resolución cromatográfica (Rₛ)</span>
+          <div class="eq-formula">Rₛ = (t_R,2 − t_R,1) / [2·(σ₁ + σ₂)]</div>
+          <div class="eq-formula">Criterio cuantitativo: Rₛ ≥ 1.50</div>
+          <span class="kpi-sub">Asegura separación basal entre fructosa y glucosa para una integración confiable de áreas.</span>
+        </div>
+      </div>
+
+      <div class="verify-note-bar">
+        <span>Prueba de verificación (Tema 5): con áreas y sensibilidades iguales para fructosa y glucosa (RF_F = RF_G = 1.00), la razón F/G debe ser exactamente 1.00.</span>
+        <button type="button" class="btn btn-primary btn-sm" onclick="runVerificationTest()">Ejecutar prueba (F/G = 1.00)</button>
+      </div>
+
+      <details class="assumptions-panel">
+        <summary>
+          <span>Supuestos explícitos del modelo HPLC-RID (clic para expandir/contraer)</span>
+          <span class="mono" style="font-size: 0.73rem; color: var(--rose-deep);">8 supuestos documentados</span>
+        </summary>
+        <div class="assumptions-body">
+          <ul class="assumptions-list">
+            <li><strong>1. Detector RID lineal y libre de sobrecarga:</strong> <span>Se asume respuesta refractométrica estrictamente lineal en todo el intervalo de concentraciones simuladas (0–80 g/100 g con preparación estándar 5 g/100 mL).</span></li>
+            <li><strong>2. Picos gaussianos simétricos (T_f = 1.0):</strong> <span>No se modela asimetría de pico, coleo por silanoles residuales ni envejecimiento de la fase estacionaria amino (bases de Schiff).</span></li>
+            <li><strong>3. Calibración de retención base en NH₂:</strong> <span>Los factores k₀ se calibraron con los tiempos experimentales de la nota ChroZen HPLC-RID (75:25 ACN:H₂O, 1.0 mL/min, 35 °C: Fru 6.58, Glu 7.25, Sac 9.38, Mal 10.64 min) y se escalan mediante modelo exponencial de fuerza eluyente (% ACN) y temperatura.</span></li>
+            <li><strong>4. Datos experimentales de miel y jarabes (GFS/MS):</strong> <span>Las mezclas H1 + GFS y H1 + MS (0–50%) se interpolan directamente de los valores experimentales de la Tabla 4 de Gün &amp; Karaoğlu (2024).</span></li>
+            <li><strong>5. Jarabe de agave y mezcla con agave (NOM-003):</strong> <span>El perfil de jarabe de agave puro (Fru 68.0, Glu 7.5, Sac 0.45, Mal 0.0 g/100 g) es un escenario ilustrativo compatible con la Tabla 1 de la NOM-003-SAGARPA-2016; no incluye fructanos ni manitol.</span></li>
+            <li><strong>6. Factores de respuesta relativos (RF) y constante K_RID:</strong> <span>Se emplean RF = 1.00 para monosacáridos (Fru, Glu) y 1.04 para disacáridos (Sac, Mal) con K_RID ilustrativo, ya que las pendientes numéricas de calibración no se publican en tabla en el artículo base.</span></li>
+            <li><strong>7. Equilibrio térmico instantáneo y línea base estable:</strong> <span>Se desprecia la deriva refractométrica por fluctuaciones de temperatura ambiente o cambios en la composición del solvente.</span></li>
+            <li><strong>8. Alcance del diagnóstico composicional:</strong> <span>Los umbrales normativos (NOM-004 para miel: F+G ≥ 60 g/100 g, sacarosa ≤ 5.0 g/100 g; NOM-003 para agave) son orientativos de composición y no sustituyen análisis confirmatorios como EA-IRMS (δ¹³C).</span></li>
+          </ul>
+        </div>
+      </details>
+    </section>
+
+    <!-- =======================================================================
+         6. REFERENCIAS BIBLIOGRÁFICAS
+         ======================================================================= -->
+    <footer class="footer-sources">
+      <span class="label">Referencias bibliográficas y normativas</span>
+      <ol class="ref-list">
+        <li>
+          Gün, R., &amp; Karaoğlu, M. M. (2024). <em>Detection of honey adulteration by characterization of the physico-chemical properties of honey adulterated with the addition of glucose–fructose and maltose corn syrups</em>. European Food Research and Technology, 250, 2255–2272.
+          <a href="https://doi.org/10.1007/s00217-024-04535-7" target="_blank" rel="noopener noreferrer">https://doi.org/10.1007/s00217-024-04535-7</a>
+        </li>
+        <li>
+          Young In Chromass (ChroZen HPLC Application Note). <em>Determination of Sugars by ChroZen HPLC (Refractive Index Detector)</em> — Columna HILIC/NH₂ (4.6 × 250 mm, 5 µm), 75:25 ACN:H₂O, 1.0 mL/min, 35 °C.
+        </li>
+        <li>
+          <strong>NOM-004-SAG/GAN-2018</strong> (<em>Producción de miel y especificaciones</em>) y <strong>NOM-003-SAGARPA-2016</strong> (<em>Jarabe de agave: especificaciones de composición, Tabla 1</em>), Diario Oficial de la Federación, México.
+        </li>
+      </ol>
+    </footer>
+  </main>
+
+  <!-- =========================================================================
+       MODAL DE PRUEBA DE VERIFICACIÓN (TEMA 5: F/G = 1.00)
+       ========================================================================= -->
+  <div class="modal-backdrop hidden" id="verify-modal" role="dialog" aria-modal="true" aria-labelledby="verify-modal-title">
+    <div class="modal-card" id="verify-modal-card">
+      <div class="section-head">
+        <div>
+          <span class="label" style="color: var(--rose-deep);">Comprobación obligatoria · Tema 5 (HPLC-RID)</span>
+          <h2 class="section-title" id="verify-modal-title" style="font-size: 1.12rem;">Prueba de Verificación: Razón Fructosa / Glucosa (F/G = 1.00)</h2>
+        </div>
+        <span class="tag tag-ok" id="verify-status-pill">PRUEBA PASADA ✅</span>
+      </div>
+
+      <div class="verify-hero">
+        <div>
+          <span class="label" style="color: inherit;">Caso 1 · Áreas y sensibilidades iguales (RF_F = RF_G = 1.00)</span>
+          <div class="verify-big-num" id="verify-fg-result">1.00</div>
+          <span style="font-size: 0.81rem;" id="verify-fg-subtitle">F = 30.0 g/100 g, G = 30.0 g/100 g · Áreas idénticas en RID</span>
+        </div>
+        <div style="text-align: right;">
+          <div style="font-size: 1.04rem; font-weight: 700;" id="verify-verdict-banner">TODAS LAS PRUEBAS PASADAS ✅</div>
+          <div class="mono" style="font-size: 0.77rem;" id="verify-error-text">Error relativo máximo: 0.000%</div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Comprobación matemática</th>
+              <th class="num">Área F (µRIU·s)</th>
+              <th class="num">RF_F</th>
+              <th class="num">C_F (g/100 g)</th>
+              <th class="num">Resultado</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody id="verify-tbody"></tbody>
+        </table>
+      </div>
+
+      <p style="margin: 0; font-size: 0.82rem; color: var(--text-secondary);">
+        El cromatograma de fondo se ha fijado temporalmente en <strong>F = G = 30.0 g/100 g</strong> (con <em>RF_F = RF_G = 1.00</em>) para que puedas tomar captura de pantalla para tu validación en Google Sheets. Al cerrar, se restaurará tu configuración anterior.
+      </p>
+
+      <div style="display: flex; justify-content: flex-end; gap: 8px;">
+        <button type="button" class="btn btn-primary" onclick="closeAndRestoreVerification()">Cerrar y restaurar estado</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. CONSTANTES EXPERIMENTALES Y MODELO HPLC-RID (COLUMNA NH2)
+    // =========================================================================
+    const COLUMN_LENGTH_UM = 250000;
+    const VOID_VOLUME_ML = 2.70;
+    const INJECT_DEAD_BLIP_HEIGHT = 16;
+    const AREA_SCALE = 79.0;
+
+    // Colores pastel/botánicos por analito
+    const ANALYTES = [
+      { id: 'fru', name: 'Fructosa', k0: 1.437, sAcn: 6.2, rf: 1.00, color: '#C9822B' },
+      { id: 'glu', name: 'Glucosa',  k0: 1.685, sAcn: 6.5, rf: 1.00, color: '#3E7B5B' },
+      { id: 'suc', name: 'Sacarosa', k0: 2.474, sAcn: 7.8, rf: 1.04, color: '#8D5C94' },
+      { id: 'mal', name: 'Maltosa',  k0: 2.941, sAcn: 8.2, rf: 1.04, color: '#C24E6B' }
+    ];
+
+    // Datos experimentales de Gün & Karaoğlu (2024), Tabla 4 + Agave NOM-003
+    const HONEY_PROFILES = {
+      H1:         { label: 'Miel floral pura H1',       fru: 40.37, glu: 32.56, suc: 0.30, mal: 1.87 },
+      H2:         { label: 'Miel floral pura H2',       fru: 41.89, glu: 31.17, suc: 0.35, mal: 3.00 },
+      AGAVE_PURE: { label: 'Jarabe de agave (NOM-003)', fru: 68.00, glu: 7.50,  suc: 0.45, mal: 0.00 }
+    };
+
+    const SYRUP_PROFILES = {
+      GFS:   { label: 'Jarabe glucosa-fructosa (GFS)', fru: 16.71, glu: 22.02, suc: 0.50,  mal: 19.99 },
+      MS:    { label: 'Jarabe alto en maltosa (MS)',   fru: 0.40,  glu: 1.79,  suc: 0.20,  mal: 38.19 },
+      AGAVE: { label: 'Jarabe de agave (NOM-003)',     fru: 68.00, glu: 7.50,  suc: 0.45,  mal: 0.00  },
+      SUC:   { label: 'Jarabe de sacarosa',            fru: 3.00,  glu: 3.00,  suc: 54.00, mal: 0.10  }
+    };
+
+    // Tablas experimentales H1 + GFS / MS (Gün & Karaoğlu, 2024, Tabla 4)
+    const EXP_TABLE_GFS = [
+      { pct: 0,  fg: 72.93, ratio: 1.240, mal: 1.87,  suc: 0.30 },
+      { pct: 5,  fg: 70.60, ratio: 1.236, mal: 3.15,  suc: 0.31 },
+      { pct: 10, fg: 68.37, ratio: 1.223, mal: 4.20,  suc: 0.32 },
+      { pct: 20, fg: 65.02, ratio: 1.173, mal: 5.94,  suc: 0.34 },
+      { pct: 30, fg: 61.12, ratio: 1.100, mal: 7.33,  suc: 0.36 },
+      { pct: 40, fg: 56.47, ratio: 1.024, mal: 9.01,  suc: 0.38 },
+      { pct: 50, fg: 51.31, ratio: 0.997, mal: 10.17, suc: 0.40 }
+    ];
+
+    const EXP_TABLE_MS = [
+      { pct: 0,  fg: 72.93, ratio: 1.240, mal: 1.87,  suc: 0.30 },
+      { pct: 5,  fg: 70.34, ratio: 1.244, mal: 3.58,  suc: 0.30 },
+      { pct: 10, fg: 64.94, ratio: 1.232, mal: 5.26,  suc: 0.29 },
+      { pct: 20, fg: 58.75, ratio: 1.240, mal: 8.99,  suc: 0.28 },
+      { pct: 30, fg: 52.29, ratio: 1.165, mal: 13.28, suc: 0.27 },
+      { pct: 40, fg: 48.48, ratio: 1.110, mal: 16.52, suc: 0.26 },
+      { pct: 50, fg: 38.90, ratio: 1.074, mal: 19.93, suc: 0.25 }
+    ];
+
+    const GUIDED_STEPS = [
+      {
+        title: 'Paso 1: Orden de elución característico en columna amino (NH₂)',
+        desc: 'En modo isocrático con columna NH₂ (80:20 ACN:H₂O, 1.30 mL/min, 30 °C), los monosacáridos eluyen antes que los disacáridos por polaridad creciente: Fructosa → Glucosa → Sacarosa → Maltosa.',
+        apply: { acnPct: 80, flowRate: 1.30, tempC: 30, preset: 'H1', syrupType: 'GFS', adulterationPct: 0 }
+      },
+      {
+        title: 'Paso 2: Fuerza eluyente del agua (% ACN)',
+        desc: 'En columnas NH₂, el agua actúa como eluyente fuerte. Al reducir acetonitrilo a 68% (68:32 ACN:H₂O), los tiempos de retención caen rápidamente y fructosa/glucosa pierden resolución basal (Rₛ < 1.50).',
+        apply: { acnPct: 68, flowRate: 1.30, tempC: 30, preset: 'H1', syrupType: 'GFS', adulterationPct: 0 }
+      },
+      {
+        title: 'Paso 3: Velocidad de flujo y curva de Van Deemter',
+        desc: 'Al subir el flujo a 1.75 mL/min la corrida es más rápida, pero el punto de operación se aleja del mínimo de Van Deemter (mayor término C·u) y el área integrada en el detector RID disminuye.',
+        apply: { acnPct: 75, flowRate: 1.75, tempC: 35, preset: 'H1', syrupType: 'GFS', adulterationPct: 0 }
+      },
+      {
+        title: 'Paso 4: Adulteración de miel con 20% de jarabe de maltosa (H1MS20)',
+        desc: 'Con datos reales de Gün & Karaoğlu (2024), al añadir 20% de jarabe MS la suma F+G cae por debajo del mínimo de 60 g/100 g (58.8 g/100 g) y la maltosa sube a 8.99 g/100 g, activando el semáforo en rojo.',
+        apply: { acnPct: 80, flowRate: 1.30, tempC: 30, preset: 'MS', syrupType: 'MS', adulterationPct: 20 }
+      },
+      {
+        title: 'Paso 5: Perfil de jarabe de agave puro (NOM-003-SAGARPA-2016)',
+        desc: 'El jarabe de agave presenta una proporción muy alta de fructosa (60–75 g/100 g) y baja glucosa (3–12 g/100 g), elevando la razón F/G por encima de 5.0 y sin presencia de maltosa.',
+        apply: { acnPct: 80, flowRate: 1.30, tempC: 30, preset: 'AGAVE_PURE', syrupType: 'AGAVE', adulterationPct: 0 }
+      }
+    ];
+
+    function createDefaultState() {
+      return {
+        acnPct: 80,
+        flowRate: 1.30,
+        tempC: 30,
+        preset: 'H1',
+        syrupType: 'GFS',
+        adulterationPct: 0,
+        sugars: { fru: 40.37, glu: 32.56, suc: 0.30, mal: 1.87 },
+        reference: {
+          label: 'Miel H1 · 80:20 · 1.30 mL/min',
+          acnPct: 80,
+          flowRate: 1.30,
+          tempC: 30,
+          sugars: { fru: 40.37, glu: 32.56, suc: 0.30, mal: 1.87 }
+        },
+        showReference: true,
+        showPeakFill: true,
+        showDeconv: false,
+        showLabels: true,
+        guidedMode: false,
+        guidedStep: 0
+      };
+    }
+
+    let appState = createDefaultState();
+    let lastSimResult = null;
+    let lastRefResult = null;
+    let currentPlotWindow = { minT: 0, maxT: 15, maxY: 220, padL: 58, padR: 26, padT: 34, padB: 45, W: 840, H: 375 };
+    let savedStateBeforeVerify = null;
+
+    // =========================================================================
+    // 2. MOTOR FISICOQUÍMICO HPLC-RID (NH2)
+    // =========================================================================
+    function computeVanDeemter(flowRate, tempC) {
+      const safeF = Math.max(0.1, flowRate);
+      const t0 = VOID_VOLUME_ML / safeF;
+      const u = (COLUMN_LENGTH_UM / 1000) / (t0 * 60); // mm/s
+      const A = 10.5;
+      const B = 18.0 * (1 + 0.012 * (tempC - 30));
+      const C = Math.max(6.0, 11.5 * (1 - 0.015 * (tempC - 30)));
+      const H = A + B / u + C * u;
+      const N = Math.round(COLUMN_LENGTH_UM / H);
+      const uOpt = Math.sqrt(B / C);
+      const flowOpt = uOpt / 1.5432;
+      return { t0, u, A, B, C, termB: B / u, termC: C * u, H, N, flowOpt, Hmin: A + 2 * Math.sqrt(B * C) };
+    }
+
+    function simulateRun(params) {
+      const vd = computeVanDeemter(params.flowRate, params.tempC);
+      const phiDiff = (params.acnPct / 100) - 0.75;
+      const tempFactor = 1 - 0.008 * (params.tempC - 35);
+      const nEff = vd.N * 0.85;
+
+      const peaks = ANALYTES.map(a => {
+        const kPrime = a.k0 * Math.exp(a.sAcn * phiDiff) * tempFactor;
+        const tr = vd.t0 * (1 + kPrime);
+        const sigma = tr / Math.sqrt(Math.max(100, nEff));
+        const conc = Math.max(0, Number(params.sugars[a.id]) || 0);
+        const area = (conc * a.rf / params.flowRate) * AREA_SCALE; // µRIU·s
+        const height = area <= 0 ? 0 : area / (60 * sigma * Math.sqrt(2 * Math.PI));
+        return { id: a.id, name: a.name, color: a.color, rf: a.rf, kPrime, tr, sigma, conc, area, height };
+      });
+
+      const rsFruGlu = (peaks[1].tr - peaks[0].tr) / (2 * (peaks[0].sigma + peaks[1].sigma));
+      const rsGluSuc = (peaks[2].tr - peaks[1].tr) / (2 * (peaks[1].sigma + peaks[2].sigma));
+      const rsSucMal = (peaks[3].tr - peaks[2].tr) / (2 * (peaks[2].sigma + peaks[3].sigma));
+
+      const totalArea = peaks.reduce((acc, p) => acc + p.area, 0);
+      peaks.forEach(p => { p.areaPct = totalArea > 0 ? (p.area / totalArea) * 100 : 0; });
+
+      const runTime = peaks[3].tr + 4 * peaks[3].sigma + 1.2;
+      return { vd, peaks, rsFruGlu, rsGluSuc, rsSucMal, totalArea, runTime };
+    }
+
+    function evaluateSignalAt(sim, tMin) {
+      let y = 0;
+      const sigma0 = 0.045 / Math.sqrt(sim.vd.N / 6000);
+      const d0 = (tMin - sim.vd.t0) / sigma0;
+      if (Math.abs(d0) < 5) y += INJECT_DEAD_BLIP_HEIGHT * Math.exp(-0.5 * d0 * d0);
+
+      for (let i = 0; i < sim.peaks.length; i++) {
+        const p = sim.peaks[i];
+        if (p.height <= 0.001) continue;
+        const z = (tMin - p.tr) / p.sigma;
+        if (Math.abs(z) < 6) y += p.height * Math.exp(-0.5 * z * z);
+      }
+      return y;
+    }
+
+    function evaluateSinglePeakAt(peak, tMin) {
+      if (peak.height <= 0.001) return 0;
+      const z = (tMin - peak.tr) / peak.sigma;
+      return Math.abs(z) < 6 ? peak.height * Math.exp(-0.5 * z * z) : 0;
+    }
+
+    // =========================================================================
+    // 3. INTERPOLACIÓN DE ADULTERACIÓN (GFS, MS, AGAVE, SUC)
+    // =========================================================================
+    function interpolateTable(table, pct) {
+      const clamped = Math.max(0, Math.min(50, pct));
+      for (let i = 0; i < table.length - 1; i++) {
+        const a = table[i], b = table[i + 1];
+        if (clamped >= a.pct && clamped <= b.pct) {
+          const w = (clamped - a.pct) / (b.pct - a.pct);
+          const fg = a.fg + w * (b.fg - a.fg);
+          const ratio = a.ratio + w * (b.ratio - a.ratio);
+          const mal = a.mal + w * (b.mal - a.mal);
+          const suc = a.suc + w * (b.suc - a.suc);
+          const glu = fg / (1 + ratio);
+          return {
+            fru: Number((fg - glu).toFixed(2)),
+            glu: Number(glu.toFixed(2)),
+            suc: Number(suc.toFixed(2)),
+            mal: Number(mal.toFixed(2))
+          };
+        }
+      }
+      const last = table[table.length - 1];
+      const glu = last.fg / (1 + last.ratio);
+      return { fru: Number((last.fg - glu).toFixed(2)), glu: Number(glu.toFixed(2)), suc: Number(last.suc.toFixed(2)), mal: Number(last.mal.toFixed(2)) };
+    }
+
+    function computeSugarsFromPreset(preset, syrupType, pct) {
+      if (preset === 'AGAVE_PURE') return Object.assign({}, HONEY_PROFILES.AGAVE_PURE);
+      if (preset === 'H1' && pct === 0) return Object.assign({}, HONEY_PROFILES.H1);
+      if (preset === 'H2' && pct === 0) return Object.assign({}, HONEY_PROFILES.H2);
+      if (syrupType === 'GFS') return interpolateTable(EXP_TABLE_GFS, pct);
+      if (syrupType === 'MS')  return interpolateTable(EXP_TABLE_MS, pct);
+      const w = Math.max(0, Math.min(50, pct)) / 100;
+      const base = HONEY_PROFILES.H1;
+      const s = SYRUP_PROFILES[syrupType] || SYRUP_PROFILES.SUC;
+      return {
+        fru: Number(((1 - w) * base.fru + w * s.fru).toFixed(2)),
+        glu: Number(((1 - w) * base.glu + w * s.glu).toFixed(2)),
+        suc: Number(((1 - w) * base.suc + w * s.suc).toFixed(2)),
+        mal: Number(((1 - w) * base.mal + w * s.mal).toFixed(2))
+      };
+    }
+
+    function fmt(val, dec) { return Number(val).toFixed(dec); }
+    function fmtSigned(val, dec) { return (val > 0 ? '+' : '') + Number(val).toFixed(dec); }
+
+    // =========================================================================
+    // 4. RENDERIZADO DEL CROMATOGRAMA SVG
+    // =========================================================================
+    function renderChromatogram() {
+      const curvesLayer = document.getElementById('chrom-curves');
+      if (!curvesLayer) return;
+
+      const sim = simulateRun(appState);
+      const refSim = simulateRun(appState.reference);
+      lastSimResult = sim;
+      lastRefResult = refSim;
+
+      const W = 840, H = 375;
+      const padL = 58, padR = 26, padT = 34, padB = 45;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+
+      const maxRun = Math.max(sim.runTime, appState.showReference ? refSim.runTime : 0, 14);
+      const maxT = Math.min(34, Math.ceil(maxRun / 2) * 2);
+
+      const dt = 0.03;
+      let peakMaxY = 40;
+      const tPts = [], yCurPts = [], yRefPts = [];
+
+      for (let t = 0; t <= maxT + 0.0001; t += dt) {
+        const yCur = evaluateSignalAt(sim, t);
+        const yRef = appState.showReference ? evaluateSignalAt(refSim, t) : 0;
+        tPts.push(t);
+        yCurPts.push(yCur);
+        yRefPts.push(yRef);
+        if (yCur > peakMaxY) peakMaxY = yCur;
+        if (yRef > peakMaxY) peakMaxY = yRef;
+      }
+
+      const niceStepY = peakMaxY > 300 ? 100 : (peakMaxY > 150 ? 50 : 25);
+      const maxY = Math.ceil((peakMaxY * 1.18) / niceStepY) * niceStepY;
+      currentPlotWindow = { minT: 0, maxT, maxY, padL, padR, padT, padB, W, H };
+
+      const xOf = t => padL + (t / maxT) * plotW;
+      const yOf = y => padT + plotH - (y / maxY) * plotH;
+
+      let parts = [];
+
+      // Rejilla Y
+      for (let yVal = niceStepY; yVal <= maxY; yVal += niceStepY) {
+        const py = yOf(yVal).toFixed(1);
+        parts.push(`<line x1="${padL}" y1="${py}" x2="${W - padR}" y2="${py}" stroke="#F1E5DF" stroke-width="1" stroke-dasharray="3 3"/>`);
+        parts.push(`<text x="${padL - 8}" y="${(Number(py) + 4).toFixed(1)}" text-anchor="end" fill="#827068" font-family="var(--font-mono)" font-size="11">${yVal}</text>`);
+      }
+      parts.push(`<text x="${padL - 8}" y="${(yOf(0) + 4).toFixed(1)}" text-anchor="end" fill="#827068" font-family="var(--font-mono)" font-size="11">0</text>`);
+
+      // Ticks eje X
+      const xStep = maxT > 22 ? 4 : 2;
+      for (let tVal = 0; tVal <= maxT; tVal += xStep) {
+        const px = xOf(tVal).toFixed(1);
+        parts.push(`<line x1="${px}" y1="${padT}" x2="${px}" y2="${yOf(0).toFixed(1)}" stroke="#F7EFEA" stroke-width="1"/>`);
+        parts.push(`<text x="${px}" y="${(yOf(0) + 18).toFixed(1)}" text-anchor="middle" fill="#827068" font-family="var(--font-mono)" font-size="11">${tVal}</text>`);
+      }
+      parts.push(`<text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="#6B5A52" font-family="var(--font-mono)" font-size="11" font-weight="600">TIEMPO DE RETENCIÓN (min)</text>`);
+      parts.push(`<text x="15" y="${(padT + plotH / 2).toFixed(1)}" text-anchor="middle" transform="rotate(-90 15 ${(padT + plotH / 2).toFixed(1)})" fill="#6B5A52" font-family="var(--font-mono)" font-size="11" font-weight="600">SEÑAL RID (µRIU)</text>`);
+
+      // Línea base
+      parts.push(`<line x1="${padL}" y1="${yOf(0).toFixed(1)}" x2="${W - padR}" y2="${yOf(0).toFixed(1)}" stroke="#B5A198" stroke-width="1.2"/>`);
+
+      // Tiempo muerto t0
+      if (appState.showLabels && sim.vd.t0 < maxT) {
+        const x0 = xOf(sim.vd.t0).toFixed(1);
+        parts.push(`<line x1="${x0}" y1="${padT + 14}" x2="${x0}" y2="${yOf(0).toFixed(1)}" stroke="#DCA8B4" stroke-width="1" stroke-dasharray="3 3"/>`);
+        parts.push(`<text x="${x0}" y="${padT + 10}" text-anchor="middle" fill="#944457" font-family="var(--font-mono)" font-size="10.5">t₀ ${fmt(sim.vd.t0, 2)}</text>`);
+      }
+
+      // Relleno pastel por analito
+      if (appState.showPeakFill) {
+        const baseY = yOf(0).toFixed(1);
+        for (const pk of sim.peaks) {
+          if (pk.height <= 0.3) continue;
+          const tS = Math.max(0, pk.tr - 3.8 * pk.sigma);
+          const tE = Math.min(maxT, pk.tr + 3.8 * pk.sigma);
+          if (tE <= tS) continue;
+          let dFill = `M${xOf(tS).toFixed(1)},${baseY}`;
+          for (let s = 0; s <= 44; s++) {
+            const tt = tS + (s / 44) * (tE - tS);
+            dFill += ` L${xOf(tt).toFixed(1)},${yOf(evaluateSinglePeakAt(pk, tt)).toFixed(1)}`;
+          }
+          dFill += ` L${xOf(tE).toFixed(1)},${baseY} Z`;
+          parts.push(`<path d="${dFill}" fill="${pk.color}" opacity="0.22" stroke="${pk.color}" stroke-width="1.1" stroke-opacity="0.65"/>`);
+        }
+      }
+
+      // Deconvolución individual punteada
+      if (appState.showDeconv) {
+        for (const pk of sim.peaks) {
+          if (pk.height <= 0.4) continue;
+          let dDec = '';
+          for (let i = 0; i < tPts.length; i++) {
+            const t = tPts[i];
+            if (Math.abs(t - pk.tr) > 5 * pk.sigma) continue;
+            dDec += (dDec === '' ? 'M' : 'L') + `${xOf(t).toFixed(1)},${yOf(evaluateSinglePeakAt(pk, t)).toFixed(1)} `;
+          }
+          if (dDec) parts.push(`<path d="${dDec}" fill="none" stroke="${pk.color}" stroke-width="1.4" stroke-dasharray="4 3"/>`);
+        }
+      }
+
+      // Curva de referencia punteada
+      if (appState.showReference) {
+        let dRef = '';
+        for (let i = 0; i < tPts.length; i++) {
+          dRef += (i === 0 ? 'M' : 'L') + `${xOf(tPts[i]).toFixed(1)},${yOf(yRefPts[i]).toFixed(1)} `;
+        }
+        parts.push(`<path d="${dRef}" fill="none" stroke="#6D8299" stroke-width="1.8" stroke-dasharray="5 4" opacity="0.85"/>`);
+      }
+
+      // Curva actual principal (rosa vino)
+      let dCur = '';
+      for (let i = 0; i < tPts.length; i++) {
+        dCur += (i === 0 ? 'M' : 'L') + `${xOf(tPts[i]).toFixed(1)},${yOf(yCurPts[i]).toFixed(1)} `;
+      }
+      parts.push(`<path d="${dCur}" fill="none" stroke="#944457" stroke-width="2.4" stroke-linejoin="round"/>`);
+
+      // Etiquetas de picos
+      if (appState.showLabels) {
+        const offsets = [-18, -34, -18, -32];
+        for (let i = 0; i < sim.peaks.length; i++) {
+          const pk = sim.peaks[i];
+          if (pk.tr > maxT || pk.height < 0.5) continue;
+          const px = xOf(pk.tr);
+          const py = yOf(evaluateSignalAt(sim, pk.tr));
+          const labelY = Math.max(padT + 14, py + offsets[i]);
+          let dx = 0;
+          if (i === 0 && (sim.peaks[1].tr - sim.peaks[0].tr) < 0.85) dx = -18;
+          if (i === 1 && (sim.peaks[1].tr - sim.peaks[0].tr) < 0.85) dx = 18;
+          const lx = Math.max(padL + 28, Math.min(W - padR - 28, px + dx));
+          parts.push(`<line x1="${px.toFixed(1)}" y1="${(py - 3).toFixed(1)}" x2="${lx.toFixed(1)}" y2="${(labelY + 5).toFixed(1)}" stroke="${pk.color}" stroke-width="1" opacity="0.7"/>`);
+          parts.push(`<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="3.2" fill="${pk.color}"/>`);
+          parts.push(`<text x="${lx.toFixed(1)}" y="${(labelY - 5).toFixed(1)}" text-anchor="middle" fill="${pk.color}" font-family="var(--font-mono)" font-size="10.5" font-weight="600">${pk.name}</text>`);
+          parts.push(`<text x="${lx.toFixed(1)}" y="${(labelY + 5).toFixed(1)}" text-anchor="middle" fill="#827068" font-family="var(--font-mono)" font-size="9.5">${fmt(pk.tr, 2)} min</text>`);
+        }
+      }
+
+      curvesLayer.innerHTML = parts.join('');
+      const hitRect = document.getElementById('chrom-hit-area');
+      const crossLine = document.getElementById('chrom-crosshair');
+      if (hitRect) {
+        hitRect.setAttribute('x', padL);
+        hitRect.setAttribute('y', padT);
+        hitRect.setAttribute('width', plotW);
+        hitRect.setAttribute('height', plotH);
+      }
+      if (crossLine) {
+        crossLine.setAttribute('y1', padT);
+        crossLine.setAttribute('y2', yOf(0).toFixed(1));
+      }
+      bindChromatogramHover();
+    }
+
+    function bindChromatogramHover() {
+      const hit = document.getElementById('chrom-hit-area');
+      const svg = document.getElementById('chromatogram-svg');
+      if (!hit || !svg || !lastSimResult) return;
+
+      const updateAt = clientX => {
+        const rect = svg.getBoundingClientRect();
+        if (!rect.width) return;
+        const svgX = ((clientX - rect.left) / rect.width) * currentPlotWindow.W;
+        const plotW = currentPlotWindow.W - currentPlotWindow.padL - currentPlotWindow.padR;
+        const plotH = currentPlotWindow.H - currentPlotWindow.padT - currentPlotWindow.padB;
+        const clampedX = Math.max(currentPlotWindow.padL, Math.min(currentPlotWindow.W - currentPlotWindow.padR, svgX));
+        const t = ((clampedX - currentPlotWindow.padL) / plotW) * currentPlotWindow.maxT;
+
+        const yCur = evaluateSignalAt(lastSimResult, t);
+        const yRef = appState.showReference && lastRefResult ? evaluateSignalAt(lastRefResult, t) : null;
+        const yCurPx = currentPlotWindow.padT + plotH - (yCur / currentPlotWindow.maxY) * plotH;
+
+        const line = document.getElementById('chrom-crosshair');
+        const dotCur = document.getElementById('chrom-dot-cur');
+        const dotRef = document.getElementById('chrom-dot-ref');
+        const coords = document.getElementById('hover-coords');
+
+        line.setAttribute('x1', clampedX.toFixed(1));
+        line.setAttribute('x2', clampedX.toFixed(1));
+        line.setAttribute('visibility', 'visible');
+
+        dotCur.setAttribute('cx', clampedX.toFixed(1));
+        dotCur.setAttribute('cy', yCurPx.toFixed(1));
+        dotCur.setAttribute('visibility', 'visible');
+
+        if (yRef !== null) {
+          const yRefPx = currentPlotWindow.padT + plotH - (yRef / currentPlotWindow.maxY) * plotH;
+          dotRef.setAttribute('cx', clampedX.toFixed(1));
+          dotRef.setAttribute('cy', yRefPx.toFixed(1));
+          dotRef.setAttribute('visibility', 'visible');
+        } else {
+          dotRef.setAttribute('visibility', 'hidden');
+        }
+
+        coords.textContent = `t = ${fmt(t, 2)} min · Actual = ${fmt(yCur, 1)} µRIU` + (yRef !== null ? ` · Ref = ${fmt(yRef, 1)} µRIU` : '');
+      };
+
+      hit.onmousemove = e => updateAt(e.clientX);
+      hit.ontouchmove = e => { if (e.touches && e.touches[0]) updateAt(e.touches[0].clientX); };
+      hit.onmouseleave = () => {
+        document.getElementById('chrom-crosshair').setAttribute('visibility', 'hidden');
+        document.getElementById('chrom-dot-cur').setAttribute('visibility', 'hidden');
+        document.getElementById('chrom-dot-ref').setAttribute('visibility', 'hidden');
+        document.getElementById('hover-coords').textContent = 't = — min · Actual = — µRIU · Ref = — µRIU';
+      };
+    }
+
+    // =========================================================================
+    // 5. CURVA DE VAN DEEMTER SVG
+    // =========================================================================
+    function renderVanDeemter() {
+      const svg = document.getElementById('vandeemter-svg');
+      if (!svg || !lastSimResult) return;
+
+      const vd = lastSimResult.vd;
+      const W = 460, H = 225;
+      const padL = 48, padR = 20, padT = 22, padB = 38;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const minF = 0.4, maxF = 2.0, maxH = 75;
+
+      const xOf = f => padL + ((f - minF) / (maxF - minF)) * plotW;
+      const yOf = h => padT + plotH - (Math.min(maxH, h) / maxH) * plotH;
+
+      let parts = [];
+      [20, 40, 60].forEach(hv => {
+        const py = yOf(hv).toFixed(1);
+        parts.push(`<line x1="${padL}" y1="${py}" x2="${W - padR}" y2="${py}" stroke="#F1E5DF" stroke-width="1" stroke-dasharray="3 3"/>`);
+        parts.push(`<text x="${padL - 6}" y="${(Number(py) + 4).toFixed(1)}" text-anchor="end" fill="#827068" font-family="var(--font-mono)" font-size="10.5">${hv}</text>`);
+      });
+
+      [0.5, 1.0, 1.5, 2.0].forEach(fv => {
+        const px = xOf(fv).toFixed(1);
+        parts.push(`<text x="${px}" y="${(yOf(0) + 17).toFixed(1)}" text-anchor="middle" fill="#827068" font-family="var(--font-mono)" font-size="10.5">${fmt(fv, 1)}</text>`);
+      });
+
+      parts.push(`<line x1="${padL}" y1="${yOf(0).toFixed(1)}" x2="${W - padR}" y2="${yOf(0).toFixed(1)}" stroke="#B5A198" stroke-width="1.2"/>`);
+      parts.push(`<text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 5}" text-anchor="middle" fill="#6B5A52" font-family="var(--font-mono)" font-size="10.5" font-weight="600">FLUJO (mL/min)</text>`);
+      parts.push(`<text x="13" y="${(padT + plotH / 2).toFixed(1)}" text-anchor="middle" transform="rotate(-90 13 ${(padT + plotH / 2).toFixed(1)})" fill="#6B5A52" font-family="var(--font-mono)" font-size="10.5" font-weight="600">H (µm)</text>`);
+
+      let dCurve = '', dTransfer = '';
+      for (let f = minF; f <= maxF + 0.001; f += 0.04) {
+        const v = computeVanDeemter(f, appState.tempC);
+        const cmd = dCurve === '' ? 'M' : 'L';
+        dCurve += `${cmd}${xOf(f).toFixed(1)},${yOf(v.H).toFixed(1)} `;
+        dTransfer += `${cmd}${xOf(f).toFixed(1)},${yOf(v.A + v.termC).toFixed(1)} `;
+      }
+      parts.push(`<path d="${dTransfer}" fill="none" stroke="#D5C0B7" stroke-width="1.3" stroke-dasharray="3 3"/>`);
+      parts.push(`<path d="${dCurve}" fill="none" stroke="#C9822B" stroke-width="2.2"/>`);
+
+      if (vd.flowOpt >= minF && vd.flowOpt <= maxF) {
+        const optX = xOf(vd.flowOpt).toFixed(1);
+        const optY = yOf(vd.Hmin).toFixed(1);
+        parts.push(`<line x1="${optX}" y1="${optY}" x2="${optX}" y2="${yOf(0).toFixed(1)}" stroke="#3E7B5B" stroke-width="1" stroke-dasharray="3 3"/>`);
+        parts.push(`<text x="${optX}" y="${(Number(optY) + 15).toFixed(1)}" text-anchor="middle" fill="#3E7B5B" font-family="var(--font-mono)" font-size="10" font-weight="600">Ópt. ${fmt(vd.flowOpt, 2)}</text>`);
+      }
+
+      const curX = xOf(appState.flowRate).toFixed(1);
+      const curY = yOf(vd.H).toFixed(1);
+      parts.push(`<circle cx="${curX}" cy="${curY}" r="5.5" fill="#944457" stroke="#FFFDFA" stroke-width="1.8"/>`);
+      parts.push(`<text x="${Math.min(W - padR - 50, Number(curX) + 10).toFixed(1)}" y="${(Number(curY) - 8).toFixed(1)}" fill="#944457" font-family="var(--font-mono)" font-size="10.5" font-weight="600">Actual: ${fmt(vd.H, 1)} µm</text>`);
+
+      svg.innerHTML = parts.join('');
+    }
+
+    // =========================================================================
+    // 6. ACTUALIZACIÓN DE KPIs, TABLAS Y DIAGNÓSTICO
+    // =========================================================================
+    function updateReadouts() {
+      if (!lastSimResult || !lastRefResult) return;
+      const s = appState.sugars;
+      const rs = appState.reference.sugars;
+
+      const fgSum = s.fru + s.glu;
+      const deltaFg = fgSum - (rs.fru + rs.glu);
+      const fgRatio = s.glu > 0.001 ? (s.fru / s.glu) : null;
+      const refFgRatio = rs.glu > 0.001 ? (rs.fru / rs.glu) : null;
+      const deltaMal = s.mal - rs.mal;
+
+      // KPI 1: Diagnóstico (NOM-003 para Agave puro, NOM-004 para miel y mezclas)
+      const isAgavePure = appState.preset === 'AGAVE_PURE';
+      const tile = document.getElementById('kpi-verdict-tile');
+      const normTag = document.getElementById('kpi-norm-tag');
+      const badge = document.getElementById('kpi-verdict-badge');
+      const title = document.getElementById('kpi-verdict-title');
+      const note = document.getElementById('kpi-verdict-note');
+
+      let light = 'green';
+      if (isAgavePure) {
+        normTag.textContent = 'NOM-003';
+        const okAgave = s.fru >= 60 && s.fru <= 75 && s.glu >= 3 && s.glu <= 12 && s.suc >= 0.015 && s.suc <= 1.0 && s.mal <= 0.05;
+        if (okAgave) {
+          light = 'green';
+          tile.className = 'kpi-tile status-ok';
+          badge.className = 'tag tag-ok';
+          badge.textContent = 'CUMPLE NOM-003';
+          title.textContent = 'Perfil compatible con jarabe de agave';
+          note.textContent = 'Fru 60–75, Glu 3–12, Sac 0.015–1.0 g/100 g, sin maltosa.';
+        } else {
+          light = 'red';
+          tile.className = 'kpi-tile status-err';
+          badge.className = 'tag tag-err';
+          badge.textContent = 'FUERA DE NOM-003';
+          title.textContent = 'Incumple criterios de composición de agave';
+          note.textContent = 'Revise rangos de fructosa, glucosa, sacarosa o presencia de maltosa.';
+        }
+      } else {
+        normTag.textContent = 'NOM-004';
+        if (fgSum < 60 || s.suc > 5.0 || s.mal > 5.0 || (fgRatio !== null && fgRatio < 1.05)) {
+          light = 'red';
+          tile.className = 'kpi-tile status-err';
+          badge.className = 'tag tag-err';
+          badge.textContent = 'ALERTA FRAUDE';
+          title.textContent = 'Indicios de adulteración o incumplimiento';
+          const reasons = [];
+          if (fgSum < 60) reasons.push(`F+G = ${fmt(fgSum, 1)} < 60`);
+          if (s.mal > 5.0) reasons.push(`Maltosa = ${fmt(s.mal, 1)} g/100 g`);
+          if (s.suc > 5.0) reasons.push(`Sacarosa > 5.0`);
+          if (fgRatio !== null && fgRatio < 1.05) reasons.push(`F/G = ${fmt(fgRatio, 2)}`);
+          note.textContent = `Desviación: ${reasons.join(' · ')}.`;
+        } else if (appState.adulterationPct > 0 || s.mal > 3.8 || fgSum < 65 || (fgRatio !== null && fgRatio > 1.85)) {
+          light = 'yellow';
+          tile.className = 'kpi-tile status-warn';
+          badge.className = 'tag tag-warn';
+          badge.textContent = 'PERFIL ATÍPICO';
+          title.textContent = 'Zona limítrofe / mezcla posible';
+          note.textContent = (fgRatio !== null && fgRatio > 1.85) ? `Razón F/G elevada (${fmt(fgRatio, 2)}): posible mezcla con agave.` : 'Ligera desviación frente a miel floral base.';
+        } else {
+          light = 'green';
+          tile.className = 'kpi-tile status-ok';
+          badge.className = 'tag tag-ok';
+          badge.textContent = 'COMPATIBLE';
+          title.textContent = 'Perfil compatible con miel pura';
+          note.textContent = 'F+G ≥ 60 g/100 g · Sacarosa ≤ 5.0 g/100 g · Maltosa basal.';
+        }
+      }
+
+      document.getElementById('tl-green').classList.toggle('is-on', light === 'green');
+      document.getElementById('tl-yellow').classList.toggle('is-on', light === 'yellow');
+      document.getElementById('tl-red').classList.toggle('is-on', light === 'red');
+
+      // KPI 2: F/G
+      document.getElementById('kpi-fg-ratio').textContent = fgRatio === null ? 'N/D' : fmt(fgRatio, 2);
+      document.getElementById('kpi-fg-ratio-delta').textContent = fgRatio === null
+        ? 'Glucosa = 0 (división no definida)'
+        : (isAgavePure ? 'Típico de agave (> 5.0 por alta fructosa)'
+          : (refFgRatio !== null && Math.abs(fgRatio - refFgRatio) >= 0.02
+            ? `${fmtSigned(fgRatio - refFgRatio, 2)} vs. referencia`
+            : 'Equilibrio floral típico (1.10–1.70)'));
+      document.getElementById('bar-fg-ratio').style.width = `${Math.min(100, Math.max(4, ((fgRatio || 0) / 2.2) * 100))}%`;
+
+      // KPI 3: F + G
+      document.getElementById('kpi-fg-sum').textContent = `${fmt(fgSum, 1)} g/100 g`;
+      document.getElementById('kpi-fg-delta').textContent = Math.abs(deltaFg) < 0.15 ? 'Igual a la referencia fijada' : `${fmtSigned(deltaFg, 1)} g/100 g vs. referencia`;
+      const barFg = document.getElementById('bar-fg-sum');
+      barFg.style.width = `${Math.min(100, Math.max(2, fgSum))}%`;
+      barFg.className = fgSum >= 60 ? 'bar-ok' : 'bar-err';
+
+      // KPI 4: Maltosa y Rs
+      document.getElementById('kpi-maltose').textContent = `${fmt(s.mal, 2)} g/100 g`;
+      const rsOk = lastSimResult.rsFruGlu >= 1.5;
+      document.getElementById('kpi-maltose-delta').textContent =
+        `${Math.abs(deltaMal) < 0.1 ? 'Nivel basal' : fmtSigned(deltaMal, 2) + ' vs. ref'} · Rₛ (F/G) = ${fmt(lastSimResult.rsFruGlu, 2)} (${rsOk ? 'Basal' : 'Solapado'})`;
+      const barMal = document.getElementById('bar-maltose');
+      barMal.style.width = `${Math.min(100, Math.max(3, (s.mal / 35) * 100))}%`;
+      barMal.className = s.mal > 5.0 ? 'bar-err' : 'bar-rose';
+
+      // Subtítulo y leyenda
+      document.getElementById('chart-subtitle').textContent =
+        `Señal RID (µRIU) vs Tiempo (min) · ${appState.acnPct}:${100 - appState.acnPct} ACN:H₂O · ${fmt(appState.flowRate, 2)} mL/min · ${appState.tempC} °C`;
+      document.getElementById('ref-caption').textContent = `Ref: ${appState.reference.label}`;
+      document.getElementById('legend-compare-item').style.display = appState.showReference ? 'inline-flex' : 'none';
+
+      // Tabla de cuantificación
+      const tbody = document.getElementById('quant-table-body');
+      const tfoot = document.getElementById('quant-table-foot');
+      tbody.innerHTML = lastSimResult.peaks.map((pk, i) => {
+        const refPk = lastRefResult.peaks[i];
+        const dTr = pk.tr - refPk.tr;
+        const dClass = Math.abs(dTr) < 0.02 ? '' : (dTr > 0 ? 'delta-pos' : 'delta-neg');
+        return `<tr>
+          <td><span class="analyte-cell"><span class="swatch" style="background:${pk.color};"></span>${pk.name}</span></td>
+          <td class="num">${fmt(pk.tr, 2)}</td>
+          <td class="num ${dClass}">${fmtSigned(dTr, 2)}</td>
+          <td class="num">${fmt(pk.height, 1)}</td>
+          <td class="num">${fmt(pk.area, 0)}</td>
+          <td class="num"><strong>${fmt(pk.conc, 2)}</strong></td>
+          <td class="num">${fmt(pk.areaPct, 1)} %</td>
+        </tr>`;
+      }).join('');
+
+      const totalConc = s.fru + s.glu + s.suc + s.mal;
+      tfoot.innerHTML = `<tr>
+        <td>Total azúcares cuantificados</td>
+        <td class="num">—</td><td class="num">—</td><td class="num">—</td>
+        <td class="num">${fmt(lastSimResult.totalArea, 0)}</td>
+        <td class="num">${fmt(totalConc, 2)}</td>
+        <td class="num">100.0 %</td>
+      </tr>`;
+
+      // Métricas secundarias
+      const vd = lastSimResult.vd;
+      document.getElementById('vd-live-terms').textContent = `A = ${fmt(vd.A, 1)} µm · B/u = ${fmt(vd.termB, 1)} µm · C·u = ${fmt(vd.termC, 1)} µm`;
+      document.getElementById('sec-plates').textContent = vd.N.toLocaleString('es-ES');
+      document.getElementById('sec-hetp').textContent = `${fmt(vd.H, 1)} µm`;
+      document.getElementById('sec-rs-fg').innerHTML = `${fmt(lastSimResult.rsFruGlu, 2)} <span class="tag ${rsOk ? 'tag-ok' : 'tag-err'}" style="padding:1px 7px;font-size:0.65rem;">${rsOk ? 'Basal' : 'Solapado'}</span>`;
+      const rsGsOk = lastSimResult.rsGluSuc >= 1.5;
+      document.getElementById('sec-rs-gs').innerHTML = `${fmt(lastSimResult.rsGluSuc, 2)} <span class="tag ${rsGsOk ? 'tag-ok' : 'tag-warn'}" style="padding:1px 7px;font-size:0.65rem;">${rsGsOk ? 'Basal' : 'Parcial'}</span>`;
+      document.getElementById('sec-t0').textContent = `${fmt(vd.t0, 2)} min`;
+      document.getElementById('sec-runtime').textContent = `${fmt(lastSimResult.runTime, 1)} min`;
+
+      // Narrativa
+      const dMalTr = lastSimResult.peaks[3].tr - lastRefResult.peaks[3].tr;
+      const speedTxt = Math.abs(dMalTr) < 0.1
+        ? 'mantiene tiempos de retención equivalentes a la'
+        : (dMalTr < 0 ? `acorta la corrida en ${fmt(Math.abs(dMalTr), 2)} min respecto a la` : `extiende la corrida en ${fmt(dMalTr, 2)} min respecto a la`);
+      const rsTxt = rsOk
+        ? `Fructosa y glucosa presentan separación basal completa (Rₛ = ${fmt(lastSimResult.rsFruGlu, 2)}).`
+        : `Fructosa y glucosa se aproximan (Rₛ = ${fmt(lastSimResult.rsFruGlu, 2)} < 1.50); sube el % ACN para mejorar la resolución.`;
+      document.getElementById('narrative-summary').innerHTML =
+        `La <span class="hl-story">corrida actual</span> ${speedTxt} <span class="hl-ref">referencia fijada</span>. ${rsTxt}`;
+    }
+
+    // =========================================================================
+    // 7. PRUEBA DE VERIFICACIÓN (TEMA 5: F/G = 1.00)
+    // =========================================================================
+    function runVerificationTest() {
+      savedStateBeforeVerify = JSON.parse(JSON.stringify(appState));
+
+      appState.acnPct = 80;
+      appState.flowRate = 1.30;
+      appState.tempC = 30;
+      appState.preset = 'CUSTOM';
+      appState.adulterationPct = 0;
+      appState.sugars = { fru: 30.0, glu: 30.0, suc: 0.0, mal: 0.0 };
+      renderAll();
+
+      const pF = lastSimResult.peaks[0]; // Fructosa (rf = 1.00)
+      const pG = lastSimResult.peaks[1]; // Glucosa  (rf = 1.00)
+      const F = appState.flowRate;
+
+      // Caso 1: Áreas y sensibilidades iguales (RF_F = RF_G = 1.00) => F/G = 1.00
+      const cF1 = (pF.area * F) / (1.00 * AREA_SCALE);
+      const cG1 = (pG.area * F) / (1.00 * AREA_SCALE);
+      const fg1 = cF1 / cG1;
+      const pass1 = Math.abs(fg1 - 1.0) < 1e-6;
+
+      // Caso 2: Duplicar área de fructosa manteniendo RF constante => C_F se duplica
+      const areaF2 = pF.area * 2.0;
+      const cF2 = (areaF2 * F) / (1.00 * AREA_SCALE);
+      const ratio2 = cF2 / cF1;
+      const pass2 = Math.abs(ratio2 - 2.0) < 1e-6;
+
+      // Caso 3: Duplicar sensibilidad (RF_F = 2.00) manteniendo área constante => C_F se reduce a la mitad
+      const rf3 = 2.00;
+      const cF3 = (pF.area * F) / (rf3 * AREA_SCALE);
+      const ratio3 = cF3 / cF1;
+      const pass3 = Math.abs(ratio3 - 0.5) < 1e-6;
+
+      const allPass = pass1 && pass2 && pass3;
+      const maxErr = Math.max(Math.abs(fg1 - 1.0), Math.abs(ratio2 - 2.0) / 2, Math.abs(ratio3 - 0.5) / 0.5) * 100;
+
+      document.getElementById('verify-modal-card').classList.toggle('is-failed', !allPass);
+      document.getElementById('verify-status-pill').textContent = allPass ? 'PRUEBA PASADA ✅' : 'ERROR ❌';
+      document.getElementById('verify-status-pill').className = allPass ? 'tag tag-ok' : 'tag tag-err';
+      document.getElementById('verify-fg-result').textContent = fg1.toFixed(2);
+      document.getElementById('verify-verdict-banner').textContent = allPass ? 'TODAS LAS PRUEBAS PASADAS ✅' : 'REVISAR FÓRMULAS ❌';
+      document.getElementById('verify-error-text').textContent = `Error relativo máximo: ${maxErr.toFixed(4)}%`;
+
+      document.getElementById('verify-tbody').innerHTML = `
+        <tr>
+          <td><strong>1. Igual área y sensibilidad (F = G = 30.0)</strong></td>
+          <td class="num">${pF.area.toFixed(1)}</td>
+          <td class="num">1.00</td>
+          <td class="num">${cF1.toFixed(2)}</td>
+          <td class="num"><strong>F/G = ${fg1.toFixed(2)}</strong></td>
+          <td><span class="tag ${pass1 ? 'tag-ok' : 'tag-err'}">${pass1 ? 'OK' : 'FALLO'}</span></td>
+        </tr>
+        <tr>
+          <td><strong>2. Área F duplicada (2× Área, RF cte.)</strong></td>
+          <td class="num">${areaF2.toFixed(1)}</td>
+          <td class="num">1.00</td>
+          <td class="num">${cF2.toFixed(2)}</td>
+          <td class="num"><strong>${ratio2.toFixed(2)}× C_F</strong></td>
+          <td><span class="tag ${pass2 ? 'tag-ok' : 'tag-err'}">${pass2 ? 'OK' : 'FALLO'}</span></td>
+        </tr>
+        <tr>
+          <td><strong>3. Sensibilidad duplicada (Área cte., 2× RF)</strong></td>
+          <td class="num">${pF.area.toFixed(1)}</td>
+          <td class="num">${rf3.toFixed(2)}</td>
+          <td class="num">${cF3.toFixed(2)}</td>
+          <td class="num"><strong>${ratio3.toFixed(2)}× C_F</strong></td>
+          <td><span class="tag ${pass3 ? 'tag-ok' : 'tag-err'}">${pass3 ? 'OK' : 'FALLO'}</span></td>
+        </tr>
+      `;
+
+      document.getElementById('verify-modal').classList.remove('hidden');
+    }
+
+    function closeAndRestoreVerification() {
+      document.getElementById('verify-modal').classList.add('hidden');
+      if (savedStateBeforeVerify) {
+        appState = savedStateBeforeVerify;
+        savedStateBeforeVerify = null;
+        renderAll();
+        showToast('Prueba de verificación finalizada: estado previo restaurado.');
+      }
+    }
+
+    // =========================================================================
+    // 8. SINCRONIZACIÓN DE CONTROLES Y MANEJADORES
+    // =========================================================================
+    function syncAllInputsFromState() {
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      setVal('slider-acn', appState.acnPct);
+      setVal('input-acn', appState.acnPct);
+      document.getElementById('label-mobile-ratio').textContent = `${appState.acnPct}:${100 - appState.acnPct} ACN:H₂O`;
+
+      setVal('slider-flow', appState.flowRate.toFixed(2));
+      setVal('input-flow', appState.flowRate.toFixed(2));
+      setVal('slider-temp', appState.tempC);
+      setVal('input-temp', appState.tempC);
+
+      setVal('select-preset', appState.preset);
+      setVal('select-syrup', appState.syrupType);
+      setVal('slider-adulteration', appState.adulterationPct);
+      setVal('input-adulteration', appState.adulterationPct);
+      document.getElementById('label-adulteration-pct').textContent = `${appState.adulterationPct} %`;
+
+      for (const k of ['fru', 'glu', 'suc', 'mal']) {
+        setVal('slider-' + k, appState.sugars[k].toFixed(1));
+        setVal('input-' + k, appState.sugars[k].toFixed(1));
+      }
+
+      document.getElementById('chk-show-ref').checked = appState.showReference;
+      document.getElementById('chk-show-fill').checked = appState.showPeakFill;
+      document.getElementById('chk-show-deconv').checked = appState.showDeconv;
+      document.getElementById('chk-show-labels').checked = appState.showLabels;
+
+      document.getElementById('chip-method-a').classList.toggle('active', appState.acnPct === 80 && Math.abs(appState.flowRate - 1.30) < 0.01 && appState.tempC === 30);
+      document.getElementById('chip-method-b').classList.toggle('active', appState.acnPct === 75 && Math.abs(appState.flowRate - 1.00) < 0.01 && appState.tempC === 35);
+
+      updateGuidedUI();
+    }
+
+    function renderAll() {
+      try {
+        syncAllInputsFromState();
+        renderChromatogram();
+        renderVanDeemter();
+        updateReadouts();
+      } catch (err) {
+        console.error('Error al renderizar simulador:', err);
+      }
+    }
+
+    function clamp(val, min, max, fallback) {
+      const n = parseFloat(val);
+      return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+    }
+
+    function onAcnChange(val)  { appState.acnPct = Math.round(clamp(val, 65, 85, 80)); renderAll(); }
+    function onFlowChange(val) { appState.flowRate = Number(clamp(val, 0.60, 1.80, 1.30).toFixed(2)); renderAll(); }
+    function onTempChange(val) { appState.tempC = Math.round(clamp(val, 25, 45, 30)); renderAll(); }
+
+    function applyMethodPreset(key) {
+      if (key === 'A') { appState.acnPct = 80; appState.flowRate = 1.30; appState.tempC = 30; }
+      else             { appState.acnPct = 75; appState.flowRate = 1.00; appState.tempC = 35; }
+      showToast(key === 'A' ? 'Protocolo Gün & Karaoğlu (2024): 80:20 ACN:H₂O, 1.30 mL/min, 30 °C.' : 'Protocolo ChroZen NH₂: 75:25 ACN:H₂O, 1.00 mL/min, 35 °C.');
+      renderAll();
+    }
+
+    function onPresetChange(val) {
+      appState.preset = val;
+      if (val === 'H1' || val === 'H2' || val === 'AGAVE_PURE') {
+        appState.adulterationPct = 0;
+        appState.sugars = Object.assign({}, HONEY_PROFILES[val]);
+      } else if (val === 'GFS' || val === 'MS' || val === 'SUC' || val === 'AGAVE_MIX') {
+        appState.syrupType = val === 'AGAVE_MIX' ? 'AGAVE' : val;
+        if (appState.adulterationPct === 0) appState.adulterationPct = 20;
+        appState.sugars = computeSugarsFromPreset(val, appState.syrupType, appState.adulterationPct);
+      }
+      renderAll();
+    }
+
+    function onSyrupTypeChange(val) {
+      appState.syrupType = val;
+      if (appState.adulterationPct > 0) {
+        appState.preset = val === 'AGAVE' ? 'AGAVE_MIX' : val;
+        appState.sugars = computeSugarsFromPreset(appState.preset, appState.syrupType, appState.adulterationPct);
+      }
+      renderAll();
+    }
+
+    function onAdulterationChange(val) {
+      appState.adulterationPct = Math.round(clamp(val, 0, 50, 0));
+      if (appState.adulterationPct === 0) {
+        appState.preset = appState.preset === 'H2' ? 'H2' : 'H1';
+      } else {
+        appState.preset = appState.syrupType === 'AGAVE' ? 'AGAVE_MIX' : appState.syrupType;
+      }
+      appState.sugars = computeSugarsFromPreset(appState.preset, appState.syrupType, appState.adulterationPct);
+      renderAll();
+    }
+
+    function onSugarChange(key, val) {
+      const limits = { fru: 80, glu: 50, suc: 30, mal: 40 };
+      appState.sugars[key] = Number(clamp(val, 0, limits[key], 0).toFixed(1));
+      appState.preset = 'CUSTOM';
+      renderAll();
+    }
+
+    function onOptionToggle() {
+      appState.showReference = document.getElementById('chk-show-ref').checked;
+      appState.showPeakFill  = document.getElementById('chk-show-fill').checked;
+      appState.showDeconv    = document.getElementById('chk-show-deconv').checked;
+      appState.showLabels    = document.getElementById('chk-show-labels').checked;
+      renderAll();
+    }
+
+    function captureCurrentAsReference() {
+      const tag = appState.preset === 'AGAVE_PURE' ? 'Agave puro'
+        : (appState.adulterationPct > 0 ? `${appState.syrupType} ${appState.adulterationPct}%`
+          : (appState.preset === 'H2' ? 'Miel H2' : (appState.preset === 'CUSTOM' ? 'Personalizada' : 'Miel H1')));
+      appState.reference = {
+        label: `${tag} · ${appState.acnPct}:${100 - appState.acnPct} · ${fmt(appState.flowRate, 2)} mL/min`,
+        acnPct: appState.acnPct, flowRate: appState.flowRate, tempC: appState.tempC,
+        sugars: Object.assign({}, appState.sugars)
+      };
+      appState.showReference = true;
+      showToast(`Referencia fijada: ${appState.reference.label}`);
+      renderAll();
+    }
+
+    function handleResetClick(btn) {
+      if (btn.dataset.armed !== 'true') {
+        btn.dataset.armed = 'true';
+        btn.textContent = '¿Confirmar?';
+        setTimeout(() => { if (btn.dataset.armed === 'true') { btn.dataset.armed = 'false'; btn.textContent = 'Restablecer'; } }, 3200);
+        return;
+      }
+      btn.dataset.armed = 'false';
+      btn.textContent = 'Restablecer';
+      appState = createDefaultState();
+      showToast('Simulador restablecido a Miel floral pura H1 (Gün & Karaoğlu, 2024).');
+      renderAll();
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('status-toast');
+      if (!el) return;
+      el.textContent = msg;
+      setTimeout(() => { if (el.textContent === msg) el.textContent = ''; }, 4500);
+    }
+
+    // Modo guiado
+    function toggleGuidedMode() {
+      appState.guidedMode = !appState.guidedMode;
+      updateGuidedUI();
+    }
+    function updateGuidedUI() {
+      document.getElementById('guided-panel').classList.toggle('hidden', !appState.guidedMode);
+      document.getElementById('btn-guided-toggle').setAttribute('aria-pressed', appState.guidedMode ? 'true' : 'false');
+      const step = GUIDED_STEPS[appState.guidedStep] || GUIDED_STEPS[0];
+      document.getElementById('guided-step-title').textContent = step.title;
+      document.getElementById('guided-step-desc').textContent = step.desc;
+      for (let i = 0; i < GUIDED_STEPS.length; i++) {
+        const tab = document.getElementById('tab-step-' + i);
+        if (tab) tab.setAttribute('aria-selected', i === appState.guidedStep ? 'true' : 'false');
+      }
+      document.getElementById('btn-prev-step').disabled = appState.guidedStep <= 0;
+      document.getElementById('btn-next-step').disabled = appState.guidedStep >= GUIDED_STEPS.length - 1;
+    }
+    function selectGuidedStep(idx) { appState.guidedStep = Math.max(0, Math.min(GUIDED_STEPS.length - 1, idx)); updateGuidedUI(); }
+    function stepGuided(delta) { selectGuidedStep(appState.guidedStep + delta); applyGuidedStepScenario(); }
+    function applyGuidedStepScenario() {
+      const cfg = GUIDED_STEPS[appState.guidedStep].apply;
+      appState.acnPct = cfg.acnPct;
+      appState.flowRate = cfg.flowRate;
+      appState.tempC = cfg.tempC;
+      appState.preset = cfg.preset;
+      appState.syrupType = cfg.syrupType;
+      appState.adulterationPct = cfg.adulterationPct;
+      appState.sugars = computeSugarsFromPreset(cfg.preset, cfg.syrupType, cfg.adulterationPct);
+      appState.showReference = true;
+      showToast(`Escenario aplicado: ${GUIDED_STEPS[appState.guidedStep].title}`);
+      renderAll();
+    }
+
+    // Exportación CSV compatible con navegador estándar y Notebook API
+    function exportToCSV() {
+      if (!lastSimResult || !lastRefResult) return;
+      const lines = [
+        `# Simulador HPLC-RID Columna Amino (NH2 4.6 x 250 mm; 5 um) - Bina 5`,
+        `# Condiciones: ACN=${appState.acnPct}%, H2O=${100 - appState.acnPct}%, Flujo=${appState.flowRate.toFixed(2)} mL/min, Temp=${appState.tempC} C`,
+        `# Muestra: Escenario=${appState.preset}, Jarabe=${appState.syrupType}, Adulteracion=${appState.adulterationPct}%`,
+        `# Eficiencia: N=${lastSimResult.vd.N}, H=${lastSimResult.vd.H.toFixed(2)} um, Rs(Fru/Glu)=${lastSimResult.rsFruGlu.toFixed(3)}`,
+        ``,
+        `Analito,tR_actual_min,tR_referencia_min,Delta_tR_min,Altura_uRIU,Area_uRIU_s,Concentracion_g_100g,Area_relativa_pct`
+      ];
+      lastSimResult.peaks.forEach((pk, i) => {
+        const rpk = lastRefResult.peaks[i];
+        lines.push(`${pk.name},${pk.tr.toFixed(3)},${rpk.tr.toFixed(3)},${(pk.tr - rpk.tr).toFixed(3)},${pk.height.toFixed(2)},${pk.area.toFixed(2)},${pk.conc.toFixed(2)},${pk.areaPct.toFixed(2)}`);
+      });
+      lines.push(``, `Tiempo_min,Senal_actual_uRIU,Senal_referencia_uRIU`);
+      for (let t = 0; t <= currentPlotWindow.maxT + 0.0001; t += 0.05) {
+        lines.push(`${t.toFixed(2)},${evaluateSignalAt(lastSimResult, t).toFixed(3)},${evaluateSignalAt(lastRefResult, t).toFixed(3)}`);
+      }
+
+      const csvContent = lines.join('\n');
+      const filename = `Bina5_HPLC_RID_${appState.acnPct}ACN_${appState.flowRate.toFixed(2)}mL.csv`;
+
+      if (window.notebookAppApi && typeof window.notebookAppApi.triggerFileDownload === 'function') {
+        window.notebookAppApi.triggerFileDownload({ content: csvContent, contentType: 'text/csv', encoding: 'UTF-8', filename });
+      } else {
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+      showToast(`CSV exportado: ${filename}`);
+    }
+
+    // Cerrar modal con tecla Escape o clic fuera de la tarjeta
+    document.getElementById('verify-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'verify-modal') closeAndRestoreVerification();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !document.getElementById('verify-modal').classList.contains('hidden')) {
+        closeAndRestoreVerification();
+      }
+    });
+
+    // Inicialización
+    renderAll();
+  </script>
+</body>
+</html>
